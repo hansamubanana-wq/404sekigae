@@ -1097,7 +1097,7 @@ const TRAVEL_NEEDS = { decoy: 1 };
 /* ---------------- 進行 ---------------- */
 let introDeck2 = null, travelDeck2 = null, lastI2 = null, lastT2 = null, pairCount = 0, pairTotal = 0;
 let pairIntroCursor=0,pairTravelCursor=0;
-const PAIR_INTRO_ORDER=["particles","shell","meteor","warp","curtain","roulette","search","glitch","gyroscope","crystalRise","depthGates","starMap","show2Chalk","show2Hologram","show2Ribbon","show2Freeze","pop"];
+const PAIR_INTRO_ORDER=["particles","beat:hologram","shell","beat:ribbon","meteor","beat:rise","warp","beat:orbit","curtain","beat:prism","roulette","beat:comet","search","beat:iris","glitch","beat:split","gyroscope","starMap","crystalRise","depthGates","show2Chalk","show2Hologram","show2Ribbon","show2Freeze","pop"];
 const PAIR_TRAVEL_ORDER=["arc","rockets","teleport","meteorDrop","lightRails","doubleHelix","ufo","bounce","ringSlalom","spot","ceilingCrane","decoy","rise","wind","dive","cats"];
 function pairFixedChoice(list,cursor,ok){for(let i=0;i<list.length;i++){const j=(cursor+i)%list.length;if(ok(list[j]))return [list[j],(j+1)%list.length];}return [list.find(ok),cursor];}
 function resetPairDeck(total = 0) {
@@ -1116,7 +1116,7 @@ async function announcePair(list, force = {}) {
   try {
   const pending = pendingExcept(list).length;
   let intro=force.intro;
-  if(!intro&&directorBeatEnabled)[intro,pairIntroCursor]=pairFixedChoice(PAIR_INTRO_ORDER,pairIntroCursor,x=>Object.hasOwn(INTRO2,x)&&x!==lastI2&&(show2Config.newEffects||!x.startsWith("show2")));
+  if(!intro&&directorBeatEnabled)[intro,pairIntroCursor]=pairFixedChoice(PAIR_INTRO_ORDER,pairIntroCursor,x=>x!==lastI2&&(Object.hasOwn(INTRO2,x)&&(show2Config.newEffects||!x.startsWith("show2"))||show2Config.newEffects&&x.startsWith("beat:")));
   intro ||= introDeck2.draw(x => x !== lastI2);
   const forcedTravel = ENABLE_CAT || force.travel !== "cats" ? force.travel : null;
   let travel=forcedTravel;
@@ -1130,12 +1130,16 @@ async function announcePair(list, force = {}) {
     focusAnnouncement(list.map(({ key }) => key));
     boostGroove(2100, .24);
     veil(true, 400);
+    if (intro.startsWith("beat:")) {
+      await directorChoreographedIntro(intro.slice(5),list,cards,k,force.hold ?? show2Config.holdMs);
+    } else {
     await INTRO2[intro](list, cards, k);
     show2SetPhase('reveal','NOW REVEALING',list.map(x=>x.s.name));
     for (let i = 0; i < cards.length; i++) {
       burst(cards[i].position, hdr(HEX[list[i].s.gender], 1.8), 18, 1.05, { life: .8, size: .045, grav: -.2 });
     }
     await sleep(force.hold ?? show2Config.holdMs);         // 名前を大きく見せておく
+    }
     veil(false, 500);
     await TRAVEL2[travel](list, cards, force);
   } finally {
