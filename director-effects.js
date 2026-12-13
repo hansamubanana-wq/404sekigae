@@ -32,7 +32,7 @@ const DirectorEffects=(()=>{
    default: pose=[x+( -side*offX-x)*f,Y*side*sin(pi*q),0,0,turn*f,side*.3*arc,.86+.14*q];break;
   }
   // Ease the final small distance, never park halfway across the viewport edge.
-  const lock=clamp((p-.88)/.12),settle=1-out3(lock);
+  const lock=clamp((p-.88)/.12),settle=r.accentLock?1:1-out3(lock);
   if(lock>0){pose[0]=x+(pose[0]-x)*settle;for(let i=1;i<6;i++)pose[i]*=settle;pose[6]=1+(pose[6]-1)*settle;}
   if(p>=1)return [x,0,0,0,0,0,1];
   return pose;

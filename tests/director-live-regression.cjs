@@ -11,3 +11,20 @@ const E=require('../director-effects');for(const s of Object.keys(E.styles)){con
 for(let n=1;n<=38;n++){const keys=Array.from({length:n},(_,i)=>'s'+i),rounds=D.rounds(keys,'front');assert.deepEqual(rounds.flat(),keys);assert.ok(rounds.every(r=>r.length<=2));let remaining=n;const threshold=[];for(const r of rounds){threshold.push(remaining);remaining-=r.length;}if(n>=3)assert.ok(threshold.includes(3));}
 assert.equal(D.rounds(['front','a','b'],'front'),null);
 console.log('Beat correction: nearest-beat targets, preferred musical markers, loop boundaries, final-three grouping PASS',adjusted);
+const A=require('../director-accent-map');
+let majorCount=0,majorMiss=0;
+for(const [name,p] of [['main',m],['tension',t],['finale',f]]){
+ const map=A[name],loop=map.duration,beat=60/map.bpm;
+ assert.equal(map.bpm,p.bpm);
+ assert.ok(map.hits.every(([at,strength,i,strong])=>Math.abs(at-(map.phase+i*beat/2))<=.046&&strength>=0));
+ if(name==='main')assert.ok(p.time.every(x=>Math.round((x-p.phase)/beat)%4===0));
+ for(let el=0;el<loop*2;el+=.071)for(const natural of [1600,1900]){
+  majorCount++;const hit=D.accentTarget(natural,el,loop,map,true,p.time);
+  if(hit===null){majorMiss++;continue;}
+  assert.ok(hit-el>=.949&&hit-el<=3.201);
+  const local=hit%loop;
+  assert.ok(map.hits.some(h=>h[3]&&Math.abs(local-h[0])<1e-6));
+ }
+}
+assert.equal(majorMiss,0);
+console.log('Measured accent timing: all',majorCount,'major-reveal targets use metrical accents; no distant wait.');

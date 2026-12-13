@@ -486,7 +486,7 @@ const INTRO2 = {
       for (let r = 0; r < 3; r++) {
         const x0 = cards.map(g => g.position.x);
         sfx("whoosh", { vol: .6, vary: .2 });
-        await tween(320, t => cards.forEach((g, i) => {
+        await directorBeatTween(320, t => cards.forEach((g, i) => {
           g.position.x = lerp(x0[i], -x0[i], t);
           g.position.z = Math.sin(t * Math.PI) * (i ? 1.5 : -1.5) * (r % 2 ? 1 : -1);
         }), ease.inOut);
@@ -544,7 +544,7 @@ const INTRO2 = {
     });
     try {
       sfx("powerup", { rate: .7 }); sfx("ufo", { vol: .4, rate: 1.5 });
-      await tween(1500, t => { speed = 10 + t * t * 140; }, ease.linear);
+      await directorBeatTween(1500, t => { speed = 10 + t * t * 140; }, ease.linear);
       cards.forEach(g => { g.visible = true; g.scale.setScalar(k); });
       await directorBeatTween(500, t => { cards.forEach(g => { g.position.z = lerp(-60, 0, t); }); speed = 150 * (1 - t) + 5; }, ease.out);
       sfx("laser", { rate: .7 }); sfx("jingle_reveal", { vol: .8 });
@@ -570,7 +570,7 @@ const INTRO2 = {
     L.position.set(-W * .8, 0, 1.2); Rr.position.set(W * .8, 0, 1.2);
     try {
       sfx("cloth"); sfx("cloth", { delay: .1 });
-      await tween(450, t => { L.position.x = lerp(-W * .8, -W / 4, t); Rr.position.x = lerp(W * .8, W / 4, t); }, ease.out);
+      await directorBeatTween(450, t => { L.position.x = lerp(-W * .8, -W / 4, t); Rr.position.x = lerp(W * .8, W / 4, t); }, ease.out);
       cards.forEach(g => { g.visible = true; g.scale.setScalar(k); });   // 幕が閉じてから置く
       bubble("ドゥルルルル…", v3(0, V.visH * .25, 1.4), 1400);
       await sleep(1400);
