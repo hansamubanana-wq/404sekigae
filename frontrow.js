@@ -178,7 +178,7 @@ function irisTo(r0, r1, ms, at, e = ease.inOut) {
 }
 
 /* ---------- 前振り ---------- */
-async function frontRowIntro(key) {
+async function frontRowIntro(key, beatSync = false) {
   const o = V.seat[key];
   letterbox(true);
   sfx("suspense", { vol: .9 });
@@ -190,16 +190,17 @@ async function frontRowIntro(key) {
   // 席の名札だけ明るいまま、金の枠が鼓動に合わせて光る
   o.frame.visible = true;
   const unhook = addFrameHook((dt, t) => {
-    const beat = Math.pow(Math.max(0, Math.sin(t * 5.2)), 12);
+    const beat = Math.pow(Math.max(0, beatSync ? Math.cos(directorBeatPhase()*Math.PI*2) : Math.sin(t * 5.2)), 12);
     o.pivot.scale.setScalar(1 + beat * .12);
     o.frame.material.color.copy(hdr(HEX.gold, .8 + beat * 2.2));
   });
   await sleep(600);
   const cap = caption("最前列の中央は……", 2700);
   for (let i = 0; i < 3; i++) {
+    if (beatSync) await directorWaitBeat();
     sfx("heart", { vol: 1, rate: .7 }); sfx("heart", { vol: .7, rate: .7, delay: .18 });
     shake(.04);
-    await sleep(820);
+    await sleep(beatSync ? 260 : 820);
   }
   await cap;
   // 席の位置に向かって丸く暗転
@@ -406,7 +407,7 @@ function frontRowClose(ms = 0) {
 }
 
 // 同じ組の候補者を並べて見せる。
-async function showRemaining(items) {
+async function showRemaining(items, beatSync = false) {
   const n = items.length;
   const k = Math.min(V.heroK * .5, V.visW * .29 / FACE_W);
   const gap = FACE_W * k * 1.1;
@@ -419,9 +420,10 @@ async function showRemaining(items) {
   veil(true, 400);
   letterbox(true);
   for (let i = 0; i < n; i++) {
+    if (beatSync) await directorWaitBeat();
     sfx("pop"); revealBurst(cards[i], items[i].s);
     tween(450, t => cards[i].scale.setScalar(Math.max(.01, k * t)), ease.back);
-    await sleep(320);
+    await sleep(beatSync ? 200 : 320);
   }
   await caption(n > 1 ? `この${n}人のうち、最前列の中央は……` : "最前列の中央は……", 2600);
   sfx("whoosh", { rate: .7 });
@@ -430,7 +432,7 @@ async function showRemaining(items) {
 }
 
 // 動画の対象者を見せ、最前列中央を動画で発表してから同じ組の残りを発表する。
-async function announceFrontRow(key, others = [], { finalRound = true } = {}) {
+async function announceFrontRow(key, others = [], { finalRound = true, beatSync = false } = {}) {
   const s = seats[key];
   const group = [{ s, key }, ...others];
   const preview = shuffleArray(group);
@@ -440,8 +442,8 @@ async function announceFrontRow(key, others = [], { finalRound = true } = {}) {
     preview.splice(preview.indexOf(creator), 1);
     preview.splice(creatorIndex, 0, creator);
   }
-  await showRemaining(preview);
-  const at = await frontRowIntro(key);
+  await showRemaining(preview, beatSync);
+  const at = await frontRowIntro(key, beatSync);
   let result = "failed";
   bgmDuck(true);
   try {

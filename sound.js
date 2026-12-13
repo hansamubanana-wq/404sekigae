@@ -9,9 +9,9 @@ const SND = { ctx: null, master: null, music: null, reactionMusic: null, list: n
 const BGM_FILES = { main: "media/bgm_main.m4a", tension: "media/bgm_tension.m4a", finale: "media/bgm_finale.m4a" };
 // Downbeat onsets measured against the fixed BPM grids in the decoded audio.
 const BGM_GRID = {
-  main: { beat: 60 / 112, first: .014 },
-  tension: { beat: 60 / 90, first: .026 },
-  finale: { beat: 60 / 124, first: .036 },
+  main: { beat: 60 / 110, first: .03 },
+  tension: { beat: 60 / 90, first: .025 },
+  finale: { beat: 60 / 125, first: .245 },
 };
 const BGM_FADE = 1.25;
 const BGM_VOLUME = { main: .36, tension: .44, finale: .6 };

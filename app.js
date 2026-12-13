@@ -477,6 +477,7 @@ async function shuffleSeats(scope = null) {
     await showStart(movable, mc ?? undefined);
     updateStatus();
     const order = makeAnnouncementOrder(movable, seats);
+    if (!scope) { await directorRunLive(order); } else {
     const rounds = makeRounds(order);
     const frontAtEnd = rounds.at(-1).includes(FRONT_ROW.key);
     const R = rounds.length;
@@ -515,6 +516,7 @@ async function shuffleSeats(scope = null) {
     await showFinale();
     show2State.canPauseNow=true;
     try { await show2Complete(); } finally { show2State.canPauseNow=false; }
+    }
   } catch (e) {
     notifyProblem("発表演出でエラーが発生しました。座席結果は保持されています。", e);
   } finally {
