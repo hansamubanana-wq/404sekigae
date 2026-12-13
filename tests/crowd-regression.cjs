@@ -22,5 +22,5 @@ assert.ok(app.indexOf("crowdAudioMode('entrance')")<app.indexOf('await playMcInt
 assert.ok(app.includes("if (specialRound) crowdAudioMode('silent');"));
 assert.ok(mc.includes("musicTrack && musicTime >= 0) crowdAudioMode('normal')"));
 assert.ok(front.includes("crowdAudioMode('normal'); // special atmosphere ends"));
-assert.ok(fs.existsSync('sounds/crowd-loop.mp3'));
+assert.ok(fs.existsSync('sounds/crowd-arena.mp3'));
 console.log('Crowd continuous audio, equal round boosts, special silence, finale and reset passed.');

@@ -42,7 +42,7 @@
   "bang": ["bang1.mp3", "bang2.mp3"],
   "windbig": ["windbig1.mp3", "windbig2.mp3"],
   "applause": ["applause.mp3"],
-  "crowd_loop": ["crowd-loop.mp3"],
+  "crowd_loop": ["crowd-arena.mp3"],
   "fanfare": ["fanfare.mp3"],
   "win": ["win.mp3"],
   "jingle_start": ["jingle_start.mp3"],

@@ -104,3 +104,4 @@
 
 - crowd-cheer.mp3: Sonniss GDC 2026 / Sonik Sound Library - Spanish Crowds / CRWDCheer_Small Club, 50 People, Crowd, Spanish, Cheering and Applause-Surround_KSL_KS015.wav; 2.00-4.20 sec, stereo downmix, loudness normalization, fades.
 - crowd-loop.mp3: same licensed Sonniss recording, 3-23 sec plus 1 sec crossfade from 23-24 sec to 2-3 sec; 21 sec seamless loop, stereo, normalized to -15 LUFS.
+- crowd-arena.mp3: Bansemer, Large crowd applause.wav (CC0, https://freesound.org/people/Bansemer/sounds/160493/, public HQ preview); Amada44, Sound Effects - Applause after a concert.ogg (CC0, https://commons.wikimedia.org/wiki/File:Sound_Effects_-_Applause_after_a_concert.ogg). Four staggered layers, filtering, dynamic compression, stereo mix and 3-second loop crossfade, 31 seconds, -15 LUFS target. Replaces crowd-loop.mp3 in the sound list.
