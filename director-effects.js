@@ -10,16 +10,45 @@ const DirectorEffects=(()=>{
  function path(style,x,target,side,p){p=clamp(p);const h=Math.sin(Math.PI*p),arc=style==='lift'?1.35:style==='comet'?.85:style==='orbit'?1.0:.6;return [x+(target.x-x)*p+(style==='ribbon'?side*.8*Math.sin(2*Math.PI*p):style==='orbit'?side*1.1*h:0),target.y*p+h*arc,target.z*p-(style==='comet'?.9:style==='orbit'?.6:.25)*h];}
  // The last beat is a deliberate approach to the impact, instead of a stationary flip.
  // All incoming objects originate in an on-screen pocket around their final card.
- function impactEntrance(style,x,side,t,r,beat,w,h){const p=clamp((t-(r.reveal-Math.min(beat,r.reveal-r.entrance)))/Math.min(beat,r.reveal-r.entrance));const f=1-p*p*p;switch(style){case 'rise':return [x,-h*.12*f,-.7*f,0];case 'orbit':return [x,0,-.65*f,0];default:return [x,0,-.45*f,0];}}
- function mechanism(style,t,r,beat){const p=clamp((t-r.entrance)/(r.reveal-r.entrance)),last=clamp((t-(r.reveal-beat*.72))/(beat*.72)),age=(t-r.reveal)/beat;return {p,last,age,pre:age<0,fade:age<0?1:Math.max(0,1-age/1.4),cardBack:style==='rise'||style==='orbit'||style==='split'};}
+ // Choreography uses the actual card transform, not just surrounding particles.
+ const out3=p=>1-Math.pow(1-clamp(p),3),in3=p=>Math.pow(clamp(p),3);
+ function cardMotion(style,x,side,t,r,beat,w,h,k){
+  const p=clamp((t-r.entrance)/(r.reveal-r.entrance)),sin=Math.sin,pi=Math.PI;
+  // Full-card circumradius provides clearance even when the card is spinning.
+  const margin=k*1.05+.28,offX=w*.5+margin,offY=h*.5+margin;
+  const X=Math.min(w*.14,k*.65),Y=Math.min(h*.20,k*.72);
+  // Each phase continues to move; the final quarter beat locks to the exact pose.
+  const q=.38*p+.62*in3(p);
+  const f=1-q,arc=sin(pi*q),turn=2*pi;
+  let pose;
+  switch(style){
+   case 'hologram': pose=[x+side*X*sin(q*pi*3)*f,Y*sin(q*pi*4)*f,-1.5*f,turn*2*f,turn*f,.42*side*sin(q*pi*2)*f,.25+.75*q];break;
+   case 'ribbon': pose=[x+(side*offX-x)*f,Y*sin(q*pi*2),0,0,turn*f,-side*.36*arc, .86+.14*q];break;
+   case 'rise': pose=[x,-offY*f,0,turn*f,0,side*.18*arc,.90+.10*q];break;
+   case 'orbit': pose=[x+side*X*sin(turn*q*2)*f,Y*sin(turn*q)*f,-1.1*f,turn*f,turn*2*f,side*.44*arc,.66+.34*q];break;
+   case 'prism': pose=[x+side*X*arc,Y*arc,-1.8*f,turn*2*f,turn*f,side*turn*f,.28+.72*q];break;
+   case 'comet': pose=[x+(side*offX-x)*f,offY*f,0,turn*f,0,side*turn*f,.84+.16*q];break;
+   case 'iris': pose=[x+side*X*sin(turn*q)*f,Y*sin(pi*q),-3.3*f,0,turn*2*f,side*.25*arc,.34+.66*q];break;
+   default: pose=[x+( -side*offX-x)*f,Y*side*sin(pi*q),0,0,turn*f,side*.3*arc,.86+.14*q];break;
+  }
+  // Ease the final small distance, never park halfway across the viewport edge.
+  const lock=clamp((p-.88)/.12),settle=1-out3(lock);
+  if(lock>0){pose[0]=x+(pose[0]-x)*settle;for(let i=1;i<6;i++)pose[i]*=settle;pose[6]=1+(pose[6]-1)*settle;}
+  if(p>=1)return [x,0,0,0,0,0,1];
+  return pose;
+ }
+ function impactEntrance(style,x,side,t,r,beat,w,h,k=2){const p=cardMotion(style,x,side,t,r,beat,w,h,k);return [p[0],p[1],p[2],p[5]];}
+ function releaseCard(g){const cover=g.userData.directorCover;if(cover){cover.removeFromParent();cover.material.dispose();delete g.userData.directorCover;}}
+ function coverCard(g){if(g.userData.directorCover)return g.userData.directorCover;const cover=new THREE.Mesh(g.children[3].geometry,g.children[3].material.clone());cover.position.z=.041;g.add(cover);g.userData.directorCover=cover;return cover;}
+ function mechanism(style,t,r,beat){const p=clamp((t-r.entrance)/(r.reveal-r.entrance)),last=clamp((t-(r.reveal-beat*.72))/(beat*.72)),age=(t-r.reveal)/beat;return {p,last,age,pre:age<0,fade:age<0?1:Math.max(0,1-age/1.4),cardBack:true};}
  function createMechanism(T){const group=new T.Group(),dummy=new T.Object3D();const make=(geo,n)=>{const m=new T.InstancedMesh(geo,new T.ShaderMaterial({uniforms:{uOpacity:{value:1},uTime:{value:0}},vertexShader:`varying vec2 vUv;varying vec3 vCol,vNormal;void main(){vUv=uv;vCol=vec3(1.);
 #ifdef USE_INSTANCING_COLOR
 vCol=instanceColor;
 #endif
 vNormal=normalize(mat3(instanceMatrix)*normal);gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,fragmentShader:`varying vec2 vUv;varying vec3 vCol,vNormal;uniform float uOpacity,uTime;void main(){vec2 d=min(vUv,1.-vUv);float edge=1.-smoothstep(.025,.12,min(d.x,d.y));float glint=exp(-pow((vUv.x+vUv.y-fract(uTime*.75)*2.4+.2)*8.,2.));float face=.43+.45*abs(vNormal.z);vec3 c=vCol*(face+.22*vUv.y)+edge*(vCol*.75+vec3(.14,.20,.28))+glint*vCol*.36;gl_FragColor=vec4(c,uOpacity);}`,transparent:true,depthWrite:false,side:T.DoubleSide,toneMapped:false}),n);m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.frustumCulled=false;group.add(m);return m;};const tiles=make(new T.BoxGeometry(1,1,.07),64),crystals=make(new T.OctahedronGeometry(1),24),bars=make(new T.BoxGeometry(1,1,.06),32);const rings=[];for(let i=0;i<3;i++){const mesh=new T.Mesh(new T.RingGeometry(.88,1,64),new T.MeshBasicMaterial({color:0xffffff,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,toneMapped:false}));group.add(mesh);rings.push(mesh);}group.visible=false;return {group,dummy,tiles,crystals,bars,rings,color:new T.Color()};}
- function drawMechanism(m,style,t,r,beat,x,k,theme,low){const st=mechanism(style,t,r,beat),{p,last,age,pre,fade}=st;const q=smooth(p),hit=last*last*last,spin=(t-r.reveal)/beat*6.283185;m.group.visible=fade>.015;if(!m.group.visible)return;m.group.position.set(x,0,.08);m.group.scale.setScalar(k);for(const o of [m.tiles,m.crystals,m.bars,...m.rings])o.visible=false;const d=m.dummy,col=m.color;
-  const instances=(obj,n,fn,opacity=1)=>{obj.visible=true;obj.count=n;obj.material.opacity=opacity;obj.material.uniforms.uOpacity.value=opacity;obj.material.uniforms.uTime.value=t;for(let j=0;j<n;j++){const v=fn(j,n);d.position.set(v[0],v[1],v[2]);d.rotation.set(v[3]||0,v[4]||0,v[5]||0);d.scale.set(v[6],v[7],v[8]);d.updateMatrix();obj.setMatrixAt(j,d.matrix);obj.setColorAt(j,col.setHex(j%3===0?theme.accent:theme.color).multiplyScalar(j%4===0?1.65:.85));}obj.instanceMatrix.needsUpdate=true;obj.instanceColor.needsUpdate=true;};
-  const ring=(i,sx,sy,angle,alpha,z=-.12)=>{const o=m.rings[i];o.visible=alpha>.02;o.position.set(0,0,z);o.rotation.set(0,0,angle);o.scale.set(sx,sy,1);o.material.opacity=alpha;o.material.color.setHex(i%2?theme.accent:theme.color).multiplyScalar(1.6);};
+ function drawMechanism(m,style,t,r,beat,x,k,theme,low){const st=mechanism(style,t,r,beat),{p,last,age,pre,fade}=st;const fadeIn=smooth(clamp((t-r.entrance)/Math.min(beat*.65,(r.reveal-r.entrance)*.3))),q=smooth(p),hit=last*last*last,spin=(t-r.reveal)/beat*6.283185;m.group.visible=fade*fadeIn>.015;if(!m.group.visible)return;m.group.position.set(x,0,.08);m.group.scale.setScalar(k);for(const o of [m.tiles,m.crystals,m.bars,...m.rings])o.visible=false;const d=m.dummy,col=m.color;
+  const instances=(obj,n,fn,opacity=1)=>{obj.visible=true;obj.count=n;obj.material.opacity=opacity;obj.material.uniforms.uOpacity.value=opacity*fadeIn;obj.material.uniforms.uTime.value=t;for(let j=0;j<n;j++){const v=fn(j,n);d.position.set(v[0],v[1],v[2]);d.rotation.set(v[3]||0,v[4]||0,v[5]||0);d.scale.set(v[6],v[7],v[8]);d.updateMatrix();obj.setMatrixAt(j,d.matrix);obj.setColorAt(j,col.setHex(j%3===0?theme.accent:theme.color).multiplyScalar(j%4===0?1.65:.85));}obj.instanceMatrix.needsUpdate=true;obj.instanceColor.needsUpdate=true;};
+  const ring=(i,sx,sy,angle,alpha,z=-.12)=>{const o=m.rings[i];o.visible=alpha>.02;o.position.set(0,0,z);o.rotation.set(0,0,angle);o.scale.set(sx,sy,1);o.material.opacity=alpha*fadeIn;o.material.color.setHex(i%2?theme.accent:theme.color).multiplyScalar(1.6);};
   if(style==='hologram'){// 8x6 pixels gather into a solid card, then dissolve outward at the cue.
    instances(m.tiles,48,j=>{const cx=(j%8-3.5)*.19,cy=(Math.floor(j/8)-2.5)*.135,seed=(j*29%53)/53,a=j*2.39996,join=pre?Math.pow(clamp((last-seed*.25)/(.75)),3):1,burst=pre?0:age*.36;return [cx*join+Math.cos(a)*(.71*(1-join)+burst),cy*join+Math.sin(a)*(.48*(1-join)+burst),pre?.16+.55*(1-join):-.16,0,0,(a+spin)*(1-join),.17,.115,.6];},pre?.35+.62*q:fade*.65);if(pre)ring(0,.93,.56,0,.25*q);
   }else if(style==='ribbon'){// Two crossing woven ribbons tighten into the card's outline.
@@ -53,13 +82,17 @@ vNormal=normalize(mat3(instanceMatrix)*normal);gl_Position=projectionMatrix*mode
  function drawLine(obj,count,fn,color,opacity){obj.visible=opacity>.015;obj.material.opacity=opacity;if(!obj.visible)return;obj.material.color.setHex(color).multiplyScalar(1.9);const attr=obj.geometry.attributes.position;for(let j=0;j<count;j++){const p=fn(j/(count-1),j);attr.setXYZ(j,p[0],p[1],p[2]);}attr.needsUpdate=true;}
  function drawRound(fx,r,t,cards,keys,plan){if(!fx)return;hide(fx);const theme=styles[r.style]||styles.hologram,{inT,travel,revealed,travelStart}=timing(r,t),beat=60/plan.bpm,hit=revealed?pulse(t,r.reveal,beat):0;
   DirectorKinetic.draw(fx.kinetic,r,t,plan,theme);const layout=pairLayout(cards.length);cards.forEach((g,i)=>{const side=i===0?-1:1,x=layout.xs[i],target=seatLocal(keys[i]),k=layout.k;
-   const st=mechanism(r.style,t,r,beat),pose=revealed?path(theme.path,x,target,side,travel):impactEntrance(r.style,x,side,t,r,beat,V.visW,V.visH);g.visible=revealed||st.cardBack;g.position.set(pose[0],pose[1],pose[2]);g.rotation.set(0,revealed?0:Math.PI, revealed?Math.sin(travel*Math.PI)*side*.12:pose[3]);g.scale.setScalar(revealed?lerp(k,1,travel):k*(.72+.28*inT));g.children[2].visible=revealed;g.children[3].visible=!revealed;setGroupOpacity(g,revealed?1:Math.min(1,.28+inT));
-   const item=fx.items[i],count=fx.count,sc=g.scale.x,low=QUALITY==="low"||V.reducedEffects;drawMechanism(item.mechanism,r.style,t,r,beat,x,k,theme,low);if(["rise","prism","comet"].includes(r.style))drawImpact(item.impact,t,r.reveal,beat,{x,y:0,z:-.12},k,theme,low);const haloAlpha=(revealed?.20+.18*hit:.08+.12*inT)*(1-travel);item.glow.visible=haloAlpha>.015;item.glow.position.copy(g.position);item.glow.position.z-=.20;item.glow.scale.set(2.7*sc,1.8*sc,1);item.glow.material.color.setHex(theme.color);item.glow.material.opacity=haloAlpha*.50;
+   const st=mechanism(r.style,t,r,beat),pose=revealed?path(theme.path,x,target,side,travel):cardMotion(r.style,x,side,t,r,beat,V.visW,V.visH,k);
+   const fadeIn=smooth(clamp((t-r.entrance)/Math.min(beat*.65,(r.reveal-r.entrance)*.3)));
+   const cover=coverCard(g);g.visible=true;g.position.set(pose[0],pose[1],pose[2]);
+   g.rotation.set(revealed?Math.sin(travel*Math.PI)*.16:pose[3],revealed?Math.sin(travel*Math.PI)*side*.22:pose[4],revealed?Math.sin(travel*Math.PI)*side*.12:pose[5]);
+   g.scale.setScalar(revealed?lerp(k,1,travel):k*pose[6]);g.children[2].visible=revealed;g.children[3].visible=!revealed;cover.visible=!revealed;setGroupOpacity(g,revealed?1:fadeIn);
+   const item=fx.items[i],count=fx.count,sc=g.scale.x,low=QUALITY==="low"||V.reducedEffects;drawMechanism(item.mechanism,r.style,t,r,beat,x,k,theme,low);if(["rise","prism","comet"].includes(r.style))drawImpact(item.impact,t,r.reveal,beat,{x,y:0,z:-.12},k,theme,low);const haloAlpha=(revealed?.20+.18*hit:(.08+.12*inT)*fadeIn)*(1-travel);item.glow.visible=haloAlpha>.015;item.glow.position.copy(g.position);item.glow.position.z-=.20;item.glow.scale.set(2.7*sc,1.8*sc,1);item.glow.material.color.setHex(theme.color);item.glow.material.opacity=haloAlpha*.50;
    if(revealed&&["rise","orbit","comet"].includes(r.style))item.rings.forEach((ring,j)=>{const radius=sc*(j?.83:.72),poly=theme.shape,angle=(t-r.entrance)*Math.PI/beat*(j?-.2:.15)+side*.5;drawLine(ring,count,(_,n)=>{const a=n/count*Math.PI*2,seg=a/(Math.PI*2/poly),v=Math.floor(seg),f=seg-v,a0=v*2*Math.PI/poly+angle,a1=(v+1)*2*Math.PI/poly+angle;const xx=Math.cos(a0)*(1-f)+Math.cos(a1)*f,yy=Math.sin(a0)*(1-f)+Math.sin(a1)*f;return [g.position.x+xx*radius*1.5,g.position.y+yy*radius*.86,g.position.z-.16-j*.07];},j?theme.accent:theme.color,haloAlpha*(j?.55:.8));});
-   if(revealed&&t>=travelStart&&travel<1){drawLine(item.trail,count,f=>path(theme.path,x,target,side,Math.max(0,travel-.32+f*.32)),theme.color,.68*Math.sin(Math.PI*Math.max(.06,travel)));drawLine(item.inner,count,f=>{const p=path(theme.path,x,target,side,travel+(1-travel)*f);p[1]-=.045;return p;},theme.accent,.19*(1-travel));}
+   if(!revealed&&fadeIn>.05){drawLine(item.trail,count,f=>{const q=cardMotion(r.style,x,side,Math.max(r.entrance,t-(1-f)*beat*.32),r,beat,V.visW,V.visH,k);return [q[0],q[1],q[2]-.10];},theme.color,.42*fadeIn);}if(revealed&&t>=travelStart&&travel<1){drawLine(item.trail,count,f=>path(theme.path,x,target,side,Math.max(0,travel-.32+f*.32)),theme.color,.68*Math.sin(Math.PI*Math.max(.06,travel)));drawLine(item.inner,count,f=>{const p=path(theme.path,x,target,side,travel+(1-travel)*f);p[1]-=.045;return p;},theme.accent,.19*(1-travel));}
   });
  }
  function drawInterlude(fx,t,plan,begin,end){if(!fx||end-begin<60/plan.bpm*3)return;const beat=60/plan.bpm,progress=((t-plan.phase)/(beat*4)%1+1)%1,edge=Math.min(1,(t-begin)/beat,(end-t)/beat),opacity=.27*Math.sin(Math.PI*progress)*Math.max(0,edge);const radius=1.5+6.1*progress;const local=new THREE.Vector3();drawLine(fx.orbit,fx.count,(_,i)=>{const a=i/fx.count*Math.PI*2;local.set(Math.cos(a)*radius,.09,Math.sin(a)*radius*.68);V.stage.worldToLocal(local);return [local.x,local.y,local.z];},plan.bpm===90?0x9d9aff:0x7cbcff,opacity);}
- return {styles,timing,entrance,impactEntrance,impactEnvelope,mechanism,path,create,hide,dispose,drawRound,drawInterlude};
+ return {styles,timing,entrance,impactEntrance,cardMotion,releaseCard,impactEnvelope,mechanism,path,create,hide,dispose,drawRound,drawInterlude};
 })();
 if(typeof module!=='undefined')module.exports=DirectorEffects;

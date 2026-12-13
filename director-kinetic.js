@@ -3,9 +3,9 @@
 const DirectorKinetic=(()=>{
  const modes=['hologram','ribbon','rise','orbit','prism','comet','iris','split'];
  const clamp=x=>Math.max(0,Math.min(1,x));
- function envelope(t,r,beat){const a=(t-r.reveal)/beat,p=clamp((t-r.entrance)/(r.reveal-r.entrance));return {a,p,pre:a<0,charge:a<0?Math.pow(clamp(1+a/Math.min(3,(r.reveal-r.entrance)/beat)),1.6):0,hit:a>=0?Math.exp(-a*9):0,tail:a>=0?Math.exp(-a*2.8):0};}
+ function envelope(t,r,beat){const a=(t-r.reveal)/beat,p=clamp((t-r.entrance)/(r.reveal-r.entrance));const f=clamp((t-r.entrance)/Math.min(beat*.85,(r.reveal-r.entrance)*.35)),fade=f*f*(3-2*f);return {a,p,fade,pre:a<0,charge:a<0?Math.pow(clamp(1+a/Math.min(3,(r.reveal-r.entrance)/beat)),1.6):0,hit:a>=0?Math.exp(-a*9):0,tail:a>=0?Math.exp(-a*2.8):0};}
  const vert=`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
- const frag=`precision highp float;varying vec2 vUv;uniform float uAge,uProgress,uCharge,uHit,uTail,uAspect,uMode,uCount,uLow;uniform vec3 uColor,uAccent;
+ const frag=`precision highp float;varying vec2 vUv;uniform float uAge,uProgress,uCharge,uHit,uTail,uAspect,uMode,uCount,uLow,uFade;uniform vec3 uColor,uAccent;
  float hash(float x){return fract(sin(x*127.1+311.7)*43758.5453);}
  float line(float d,float w){return exp(-pow(d/max(w,.0001),2.));}
  float ring(vec2 p,float r,float w){return line(length(p)-r,w);}
@@ -26,9 +26,9 @@ const DirectorKinetic=(()=>{
   energy*=.32+.68*uCharge;accent*=.3+.7*uCharge;
  }else{float t=max(0.,a);float rad=.12+2.1*(1.-exp(-t*4.));float spokes=pow(abs(sin(ang*(k+5.)+.5*k)),12.);impact+=ring(p,rad,.018)*uTail*.9;impact+=ring(p,rad*.73,.010)*uTail*.45;energy+=spokes*line(d-rad,.22)*uTail*.40;accent+=line(p.y,.035+t*.08)*exp(-abs(p.x)*.8)*uHit*.85;}
  // Soft energy, no full-white flash, and no camera motion.
- vec3 c=uColor*energy+uAccent*accent+mix(uColor,uAccent,.4)*impact;float alpha=clamp(max(max(c.r,c.g),c.b)*1.5,0.,.76)*edge;gl_FragColor=vec4(c*edge*1.35,alpha);}`;
- function create(){const m=new THREE.ShaderMaterial({vertexShader:vert,fragmentShader:frag,uniforms:{uAge:{value:-1},uProgress:{value:0},uCharge:{value:0},uHit:{value:0},uTail:{value:0},uAspect:{value:1},uMode:{value:0},uCount:{value:2},uLow:{value:0},uColor:{value:new THREE.Color()},uAccent:{value:new THREE.Color()}},transparent:true,depthWrite:false,depthTest:true,blending:THREE.AdditiveBlending,toneMapped:false});const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),m);mesh.name='director-kinetic';mesh.visible=false;mesh.frustumCulled=false;mesh.position.z=-.9;V.stage.add(mesh);return mesh;}
- function draw(mesh,r,t,plan,theme){const e=envelope(t,r,60/plan.bpm),u=mesh.material.uniforms;mesh.visible=e.pre||e.tail>.025;mesh.scale.set(V.visW*1.1,V.visH*1.1,1);u.uAspect.value=V.visW/V.visH;u.uAge.value=e.a;u.uProgress.value=e.p;u.uCharge.value=e.charge;u.uHit.value=e.hit;u.uTail.value=e.tail;u.uMode.value=Math.max(0,modes.indexOf(r.style));u.uColor.value.setHex(theme.color);u.uAccent.value.setHex(theme.accent);}
+ vec3 c=(uColor*energy+uAccent*accent+mix(uColor,uAccent,.4)*impact)*uFade;float alpha=clamp(max(max(c.r,c.g),c.b)*1.5,0.,.76)*edge;gl_FragColor=vec4(c*edge*1.35,alpha);}`;
+ function create(){const m=new THREE.ShaderMaterial({vertexShader:vert,fragmentShader:frag,uniforms:{uAge:{value:-1},uProgress:{value:0},uCharge:{value:0},uHit:{value:0},uTail:{value:0},uAspect:{value:1},uMode:{value:0},uCount:{value:2},uLow:{value:0},uFade:{value:0},uColor:{value:new THREE.Color()},uAccent:{value:new THREE.Color()}},transparent:true,depthWrite:false,depthTest:true,blending:THREE.AdditiveBlending,toneMapped:false});const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),m);mesh.name='director-kinetic';mesh.visible=false;mesh.frustumCulled=false;mesh.position.z=-.9;V.stage.add(mesh);return mesh;}
+ function draw(mesh,r,t,plan,theme){const e=envelope(t,r,60/plan.bpm),u=mesh.material.uniforms;mesh.visible=e.pre||e.tail>.025;mesh.scale.set(V.visW*1.1,V.visH*1.1,1);u.uAspect.value=V.visW/V.visH;u.uAge.value=e.a;u.uFade.value=e.fade;u.uProgress.value=e.p;u.uCharge.value=e.charge;u.uHit.value=e.hit;u.uTail.value=e.tail;u.uMode.value=Math.max(0,modes.indexOf(r.style));u.uColor.value.setHex(theme.color);u.uAccent.value.setHex(theme.accent);}
  function dispose(m){m.removeFromParent();m.geometry.dispose();m.material.dispose();}
  return {modes,envelope,create,draw,dispose};
 })();

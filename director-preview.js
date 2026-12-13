@@ -43,7 +43,7 @@ function directorPreviewSoundCues(s){
  }
  s.sounds=s.sounds.filter(x=>now-x.at<8);
 }
-function directorPreviewDrop(state){for(const g of state.cards){g.children[2].visible=true;g.children[3].visible=true;setGroupOpacity(g,1);dropCard(g);}state.cards=[];state.active=-1;DirectorEffects.hide(state.fx);}
+function directorPreviewDrop(state){for(const g of state.cards){DirectorEffects.releaseCard(g);g.children[2].visible=true;g.children[3].visible=true;setGroupOpacity(g,1);dropCard(g);}state.cards=[];state.active=-1;DirectorEffects.hide(state.fx);}
 function directorPreviewFrame(t){
  const s=directorPreviewState;if(!s||s.stopped)return;directorPreviewSoundCues(s);if(t<0)return;
  const plan=s.plan;const clamped=Math.min(t,plan.end);if(directorPreviewTrack==="finale"){directorPreviewFinale(s,clamped);if(t>=plan.end+.1)directorPreviewStop("試写完了 / フィナーレ / 座席データ変更なし");return;}
@@ -61,7 +61,7 @@ function directorPreviewFrame(t){
   V.camRig=null; // locked composition: objects move, camera does not
   V.veilMesh.material.opacity=.36*(1-phase.travel)*phase.inT;V.uniforms.uDim.value=1-.26*(1-phase.travel)*phase.inT;
   const aim=pair.map(k=>seatXZ(k));V.spotFocusAt.set(aim.reduce((n,p)=>n+p.x,0)/aim.length,0,aim.reduce((n,p)=>n+p.z,0)/aim.length);V.spotFocus=.35*phase.inT*(1-phase.travel)+.40*flight;
-  V.spots.forEach((spot,i)=>spot.col.copy(s.baseColors[i]).lerp(new THREE.Color(i%2?theme.accent:theme.color),.38+.28*phase.inT)); }else{DirectorEffects.hide(s.fx);V.spotFocus=0;V.spots.forEach((spot,i)=>spot.col.copy(s.baseColors[i]));V.veilMesh.material.opacity=0;V.uniforms.uDim.value=1;
+  V.spots.forEach((spot,i)=>spot.col.copy(s.baseColors[i]).lerp(new THREE.Color(i%2?theme.accent:theme.color),(.38+.28*phase.inT)*phase.inT)); }else{DirectorEffects.hide(s.fx);V.spotFocus=0;V.spots.forEach((spot,i)=>spot.col.copy(s.baseColors[i]));V.veilMesh.material.opacity=0;V.uniforms.uDim.value=1;
   const prev=plan.rounds.filter(x=>x.land<=clamped).at(-1),next=plan.rounds.find(x=>x.entrance>clamped);DirectorEffects.drawInterlude(s.fx,clamped,plan,prev?.land??0,next?.entrance??plan.end);V.camRig=null;
  }
  const last=plan.markers[s.cueIndex-1];const age=last?clamped-last.time:999;const accent=last&&['lights','transition','camera','reveal','land'].includes(last.type)?Math.exp(-age*6):0;const beat=60/plan.bpm,beatPhase=((clamped-plan.phase)/beat%1+1)%1,beatPulse=Math.exp(-beatPhase*4);V.spotPower=s.basePower*(1+.48*accent+.18*beatPulse);V.spotSpeed=s.baseSpeed*(1+.55*accent);V.uniforms.uTint.value.copy(s.baseTint).multiplyScalar(directorPreviewTrack==='tension'?.88+.12*accent:1);
