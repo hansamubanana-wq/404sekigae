@@ -445,6 +445,7 @@ async function announceFrontRow(key, others = [], { finalRound = true, beatSync 
   await showRemaining(preview, beatSync);
   const at = await frontRowIntro(key, beatSync);
   let result = "failed";
+  stopMcReaction(); // the film owns the voice channel
   bgmDuck(true);
   try {
     result = await playFrontRow(s);

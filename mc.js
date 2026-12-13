@@ -67,7 +67,14 @@ const MC_REACTIONS = {
   next: "NEXT UP!!",
   unbelievable: "UNBELIEVABLE!!",
 };
-const MC_CASUAL_REACTIONS = ["good", "nice", "oh", "wow", "yes", "next"];
+ // Reserve milestone vocabulary so casual reactions cannot duplicate the next announcement.
+const MC_CASUAL_REACTIONS = ["good", "oh", "yes"];
+const MC_REACTION_GAP = 3.0; // silence after the preceding clip, not start-to-start
+const MC_REPEAT_GAP = 25.0;
+function mcReactionAllowed(show,name,now){
+  return !!show && !show.reaction && now >= show.nextVoiceAt &&
+    name !== show.last && now >= (show.lastVoiceAt.get(name) ?? -Infinity) + MC_REPEAT_GAP;
+}
 let mcHost = null;
 let mcShow = null;
 
@@ -193,7 +200,7 @@ function beginMcShow() {
   const caption = document.getElementById("mcReaction");
   mcShow = {
     host, caption, text: caption.querySelector(".mc-text"), signVisible: V.podiumSign.visible,
-    untilReaction: randInt(3, 4), deck: new Deck(MC_CASUAL_REACTIONS),
+    untilReaction: 4, casualCursor: 0, nextVoiceAt: (SND.ctx?.currentTime ?? 0) + MC_REACTION_GAP, lastVoiceAt: new Map(),
     last: null, reaction: null, voiceLevel: 0,
     center: host.path.getPointAt(1).add(v3(0, 1.1, 0)),
   };
@@ -239,37 +246,46 @@ function updateMcShow(dt, t) {
 }
 
 function mcSeatLanded(key) {
-  if (!mcShow) return;
+  const show=mcShow;
+  if (!show || !show2Config.mc) return;
   if (key === FRONT_ROW.key) {
     playMcReaction("unbelievable", true, .20);
-    mcShow.untilReaction = randInt(3, 4);
-  } else if (--mcShow.untilReaction <= 0 && hidden.size && !mcShow.reaction) {
-    const name = mcShow.deck.draw(name => name !== mcShow.last && mcShow.host.reactions[name]);
-    playMcReaction(name);
-    mcShow.untilReaction = randInt(3, 4);
+    show.untilReaction = 4;
+    return;
+  }
+  // The midpoint and last-three cues are reserved for show2React, not this callback.
+  if (hidden.size <= 3 || (hidden.size <= Math.ceil(show2State.total/2) && !show2State.mcMilestones?.has("half"))) return;
+  if (--show.untilReaction > 0) return;
+  // A blocked cue is dropped; do not queue stale commentary or interrupt another voice.
+  show.untilReaction=4;
+  for(let i=0;i<MC_CASUAL_REACTIONS.length;i++){
+    const j=(show.casualCursor+i)%MC_CASUAL_REACTIONS.length,name=MC_CASUAL_REACTIONS[j];
+    if(playMcReaction(name)){show.casualCursor=(j+1)%MC_CASUAL_REACTIONS.length;break;}
   }
 }
 
 function playMcReaction(name, strong = false, delay = 0) {
-  const ctx = SND.ctx;
-  const buffer = mcShow?.host.reactions[name];
-  if (!buffer || ctx.state !== "running" || document.hidden) return;
-  stopMcReaction();
-  const show = mcShow;
+  const ctx = SND.ctx, show=mcShow;
+  const buffer = show?.host.reactions[name];
+  if (!show2Config.mc || !buffer || ctx?.state !== "running" || document.hidden ||
+      !mcReactionAllowed(show,name,ctx.currentTime)) return false;
   const source = ctx.createBufferSource();
   const gain = ctx.createGain();
-  const start = ctx.currentTime + delay;
-  source.buffer = buffer;
+  const start = ctx.currentTime + Math.max(0,delay);
+  const end=start+buffer.duration;
   gain.gain.value = strong ? .95 : .84;
+  source.buffer = buffer;
   source.connect(gain).connect(SND.master);
   source.connect(show.host.reactionMeter);
-  show.reaction = { source, gain, start, strong };
+  show.reaction = { source, gain, start, end, strong };
   show.last = name;
+  show.lastVoiceAt.set(name,start);
+  show.nextVoiceAt=end+MC_REACTION_GAP;
   show.text.textContent = MC_REACTIONS[name];
   source.onended = () => {
     source.disconnect();
     gain.disconnect();
-    if (show.reaction?.source === source) {
+    if (mcShow===show && show.reaction?.source === source) {
       show.reaction = null;
       show.caption.hidden = true;
       bgmReactionDuck(false);
@@ -277,16 +293,21 @@ function playMcReaction(name, strong = false, delay = 0) {
   };
   source.start(start);
   bgmReactionDuck(true, start);
+  return true;
 }
 
 function stopMcReaction() {
-  if (!mcShow?.reaction) return;
-  const { source, gain } = mcShow.reaction;
-  mcShow.reaction = null;
-  mcShow.caption.hidden = true;
+  const show=mcShow;
+  if (!show?.reaction) return;
+  const { source, gain } = show.reaction;
+  show.reaction = null;
+  show.caption.hidden = true;
   const now = SND.ctx.currentTime;
+  // Even explicit cancellation (movie, pause, page hidden) must leave a silent gap.
+  show.nextVoiceAt=Math.max(now+.045+MC_REACTION_GAP,show.nextVoiceAt);
+  gain.gain.cancelScheduledValues(now);
   gain.gain.setTargetAtTime(0, now, .012);
-  source.stop(now + .045);
+  try { source.stop(now + .045); } catch {}
   bgmReactionDuck(false);
 }
 
