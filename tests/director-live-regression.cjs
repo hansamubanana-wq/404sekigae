@@ -1,3 +1,11 @@
-const assert=require('node:assert/strict'),L=require('../director-live'),m=require('../director-main-plan'),t=require('../director-tension-plan'),f=require('../director-finale-plan');
-for(let n=1;n<=38;n++)for(const hasFront of [false,true]){const keys=Array.from({length:n},(_,i)=>i===0&&hasFront?'front':'s'+i),run=L.build(keys,'front',m,t,f),flat=[...run.sections.flatMap(s=>s.keys),...run.special];assert.equal(flat.length,n);assert.equal(new Set(flat).size,n);assert.deepEqual([...flat].sort(),[...keys].sort());assert.equal(run.special.length,hasFront?Math.min(3,n):0);for(const part of run.sections){assert.equal(part.plan.rounds.length,Math.ceil(part.keys.length/2));assert.ok(part.plan.rounds.every((r,i)=>r.round===i+1&&r.land<=part.plan.end));for(const r of part.plan.rounds)assert.equal(part.plan.markers.filter(c=>c.type==='land'&&c.round===r.round).length,1);}}
-const full=L.build(Array.from({length:38},(_,i)=>i===0?'front':'s'+i),'front',m,t,f);assert.deepEqual(full.sections.map(s=>s.keys.length),[16,19]);assert.deepEqual(full.sections.map(s=>s.plan.rounds.length),[8,10]);assert.equal(full.sections[1].plan.end,t.end);assert.equal(full.sections[1].plan.rounds.at(-1).land,t.rounds.at(-1).land);assert.equal(full.special.length,3);assert.equal(L.nextBar(10,0,.5,0,.25),12);assert.throws(()=>L.build(['a','a'],'front',m,t,f));console.log('Live show: 76 seating configurations, complete unique assignments, fixed cue coverage and bar transitions PASS');
+const assert=require('node:assert/strict'),D=require('../director-live'),m=require('../director-main-plan'),t=require('../director-tension-plan'),f=require('../director-finale-plan');
+let adjusted=0;
+for(const [p,loop] of [[m,69.822],[t,85.5],[f,15]])for(let elapsed=0;elapsed<loop*3;elapsed+=.173)for(const ms of [300,450,650,900,1450,2300]){
+ const value=D.duration(ms,elapsed,loop,60/p.bpm,p.phase,p.time,1);
+ assert.ok(Math.abs(value-ms)<=Math.min(190,ms*.18)+1e-6);
+ if(Math.abs(value-ms)>1e-6){adjusted++;const at=(elapsed+value/1000)%loop;assert.ok(p.time.some(x=>Math.abs(at-x)<1e-6)||Math.abs((at-p.phase)/(60/p.bpm)-Math.round((at-p.phase)/(60/p.bpm)))<1e-6);}
+}
+assert.ok(adjusted>100);assert.equal(D.duration(900,-1,70,.5,0),900);
+for(let n=1;n<=38;n++){const keys=Array.from({length:n},(_,i)=>'s'+i),rounds=D.rounds(keys,'front');assert.deepEqual(rounds.flat(),keys);assert.ok(rounds.every(r=>r.length<=2));let remaining=n;const threshold=[];for(const r of rounds){threshold.push(remaining);remaining-=r.length;}if(n>=3)assert.ok(threshold.includes(3));}
+assert.equal(D.rounds(['front','a','b'],'front'),null);
+console.log('Beat correction: bounded duration, preferred musical markers, loop boundaries, final-three grouping PASS',adjusted);

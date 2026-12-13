@@ -460,6 +460,7 @@ async function shuffleSeats(scope = null) {
   show2Start(movable.length);
   crowdReset();
   try {
+    directorBeatEnabled = !scope;
     V.fixedView = false;
     hidden = new Set(movable);
     if (scope) realSeatPositions.forEach(seatLook);
@@ -477,17 +478,18 @@ async function shuffleSeats(scope = null) {
     await showStart(movable, mc ?? undefined);
     updateStatus();
     const order = makeAnnouncementOrder(movable, seats);
-    if (!scope) { await directorRunLive(order); } else {
-    const rounds = makeRounds(order);
+    const rounds = (!scope && DirectorTiming.rounds(order, FRONT_ROW.key)) || makeRounds(order);
     const frontAtEnd = rounds.at(-1).includes(FRONT_ROW.key);
     const R = rounds.length;
+    let tensionStarted = false;
     resetDecks();
     resetPairDeck(order.length);
     for (let r = 0; r < R; r++) {
       show2Round();
       await show2Checkpoint();
       if (R >= 6 && r === Math.floor(R / 2)) await cutHalfway(hidden.size);
-      if (!frontAtEnd && R >= 4 && r === R - 2) await cutTension(hidden.size);
+      if (!scope && !tensionStarted && hidden.size <= 3) { tensionStarted = true; await cutTension(hidden.size); }
+      else if (scope && !frontAtEnd && R >= 4 && r === R - 2) await cutTension(hidden.size);
       const specialRound = rounds[r].includes(FRONT_ROW.key);
       if (specialRound) crowdAudioMode('silent');
       else { crowdAudioMode('normal'); crowdReact('round', r); }
@@ -498,14 +500,14 @@ async function shuffleSeats(scope = null) {
       }
       if (list.some(x => x.key === FRONT_ROW.key)) {
         const finalRound = r === R - 1;
-        if (finalRound && list.length >= 3) await cutTension(hidden.size);
-        try { await announceFrontRow(FRONT_ROW.key, list.filter(x => x.key !== FRONT_ROW.key), { finalRound }); }
+        if (scope && finalRound && list.length >= 3) await cutTension(hidden.size);
+        try { await announceFrontRow(FRONT_ROW.key, list.filter(x => x.key !== FRONT_ROW.key), { finalRound, beatSync: !scope }); }
         finally { crowdAudioMode('normal'); }
       } else if (r === R - 1 && R >= 3) {
         letterbox(true);
         await banner(list.length > 1 ? "最後の2人…" : "最後の1人…", 1500, "alert");
         letterbox(false);
-        await announcePair(list, { intro: pick(["curtain", "warp", "search", "particles"]), travel: pick(["dive", "rockets", "meteorDrop", "spot"]) });
+        await announcePair(list, { intro: scope ? pick(["curtain", "warp", "search", "particles"]) : "curtain", travel: scope ? pick(["dive", "rockets", "meteorDrop", "spot"]) : "spot" });
       } else {
         await announcePair(list);
       }
@@ -516,10 +518,10 @@ async function shuffleSeats(scope = null) {
     await showFinale();
     show2State.canPauseNow=true;
     try { await show2Complete(); } finally { show2State.canPauseNow=false; }
-    }
   } catch (e) {
     notifyProblem("発表演出でエラーが発生しました。座席結果は保持されています。", e);
   } finally {
+    directorBeatEnabled = false;
     crowdReset();
     show2End();
     endMcShow();

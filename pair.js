@@ -216,7 +216,7 @@ async function travelShowRoute(list, cards, duration, move) {
     tint: hdr(HEX[list[i].s.gender], 2.2), spark: -1,
   }));
   sfx("whoosh", { vol: .75 });
-  await tween(duration, t => {
+  await directorBeatTween(duration, t => {
     flights.forEach((flight, i) => {
       move(flight, t, i);
       flight.card.scale.setScalar(lerp(flight.size, 1, t));
@@ -251,7 +251,7 @@ async function frontRowLandingImpact(key, finalRound) {
   const { x, z } = seatXZ(key);
   rig.position.set(x, 0, z);
   rig.visible = true;
-  if (finalRound) bgm("finale");
+  if (finalRound && (!directorBeatEnabled || hidden.size === 0)) bgm("finale");
   sfx("magic", { vol: .7 });
   const point = plateLocal(key);
   const gold = hdr(0xffca73, 2.2);
@@ -319,25 +319,25 @@ const INTRO2 = {
     const xs=cards.map(g=>g.position.x);
     sfx("magic");
     cards.forEach(g=>{g.visible=true;});
-    await tween(1550,t=>{cards.forEach((g,i)=>{g.position.set(xs[i],lerp(1.7,0,t),lerp(-4,0,t));g.rotation.z=(1-t)*(i%2?.14:-.14);g.scale.setScalar(k*lerp(.3,1,t));setGroupOpacity(g,Math.min(1,t*2));});},ease.inOut);
+    await directorBeatTween(1550,t=>{cards.forEach((g,i)=>{g.position.set(xs[i],lerp(1.7,0,t),lerp(-4,0,t));g.rotation.z=(1-t)*(i%2?.14:-.14);g.scale.setScalar(k*lerp(.3,1,t));setGroupOpacity(g,Math.min(1,t*2));});},ease.inOut);
   },
   async show2Hologram(list,cards,k) {
     show2SetPhase("reveal","HOLOGRAM");
     sfx("phase");
     cards.forEach(g=>{g.visible=true;});
-    await tween(1500,t=>{cards.forEach((g,i)=>{g.position.y=(1-t)*Math.sin(t*Math.PI*3+i)*.65;g.position.z=lerp(-4,0,t);g.rotation.y=(1-t)*(i%2?1:-1);g.scale.setScalar(k*lerp(.55,1,t));setGroupOpacity(g,Math.min(1,t*1.8));});},ease.inOut);
+    await directorBeatTween(1500,t=>{cards.forEach((g,i)=>{g.position.y=(1-t)*Math.sin(t*Math.PI*3+i)*.65;g.position.z=lerp(-4,0,t);g.rotation.y=(1-t)*(i%2?1:-1);g.scale.setScalar(k*lerp(.55,1,t));setGroupOpacity(g,Math.min(1,t*1.8));});},ease.inOut);
   },
   async show2Ribbon(list,cards,k) {
     const xs=cards.map(g=>g.position.x);
     show2SetPhase("reveal","LIGHT RIBBON");
     cards.forEach(g=>{g.visible=true;});
     sfx("whoosh");
-    await tween(1700,t=>{cards.forEach((g,i)=>{g.position.set(xs[i]+Math.sin(t*Math.PI*2+i)*(1-t)*2,Math.sin(t*Math.PI)*(i%2?-.8:.8),-3*(1-t));g.rotation.z=Math.sin(t*Math.PI*2)*.2*(1-t);g.scale.setScalar(k*lerp(.45,1,t));});},ease.inOut);
+    await directorBeatTween(1700,t=>{cards.forEach((g,i)=>{g.position.set(xs[i]+Math.sin(t*Math.PI*2+i)*(1-t)*2,Math.sin(t*Math.PI)*(i%2?-.8:.8),-3*(1-t));g.rotation.z=Math.sin(t*Math.PI*2)*.2*(1-t);g.scale.setScalar(k*lerp(.45,1,t));});},ease.inOut);
   },
   async show2Freeze(list,cards,k) {
     show2SetPhase("reveal","TIME FREEZE");
     cards.forEach(g=>{g.visible=true;});
-    await tween(1050,t=>{cards.forEach(g=>{g.position.z=-2*(1-t);g.scale.setScalar(k*lerp(.7,1,t));});},ease.out);
+    await directorBeatTween(1050,t=>{cards.forEach(g=>{g.position.z=-2*(1-t);g.scale.setScalar(k*lerp(.7,1,t));});},ease.out);
     await sleep(350);
   },
 
@@ -348,7 +348,7 @@ const INTRO2 = {
     sfx("phase");
     cards.forEach(g => { g.visible = true; });
     try {
-      await tween(1650, t => {
+      await directorBeatTween(1650, t => {
         rig.position.z = lerp(-3, -.6, t);
         rig.children.forEach((ring, i) => {
           ring.position.set(0, 0, 0);
@@ -375,7 +375,7 @@ const INTRO2 = {
     sfx("magic");
     cards.forEach(g => { g.visible = true; });
     try {
-      await tween(1550, t => {
+      await directorBeatTween(1550, t => {
         rig.children.forEach((crystal, i) => {
           crystal.position.set((i - 1) * Math.min(V.visW * .2, 3.2), lerp(-V.visH * .43, -1.6 - i * .2, t), -1.7 - i * .3);
           crystal.rotation.set(t * 3 + i, t * 5, t * 2);
@@ -397,7 +397,7 @@ const INTRO2 = {
     sfx("beam");
     cards.forEach(g => { g.visible = true; });
     try {
-      await tween(1450, t => {
+      await directorBeatTween(1450, t => {
         rig.children.forEach((ring, i) => {
           ring.position.set(0, 0, -7 + i * 2.5);
           ring.rotation.set(.16 * t, .18 * i, t);
@@ -420,7 +420,7 @@ const INTRO2 = {
     sfx("chime");
     cards.forEach(g => { g.visible = true; });
     try {
-      await tween(1650, t => {
+      await directorBeatTween(1650, t => {
         rig.position.z = lerp(-4, -1, t);
         rig.rotation.set(t * 2.4, t * 4.2, t * .7);
         rig.scale.setScalar(1 + Math.sin(t * Math.PI) * 2.2);
@@ -444,7 +444,7 @@ const INTRO2 = {
       g.scale.setScalar(.01); g.visible = true;
       sfx("whoosh"); sfx("pop", { delay: .2 });
       revealBurst(g, list[i].s);
-      tween(600, t => { g.scale.setScalar(Math.max(.01, k * t)); g.rotation.y = (1 - t) * Math.PI * 2; }, ease.back).then(() => { g.rotation.y = 0; });
+      directorBeatTween(600, t => { g.scale.setScalar(Math.max(.01, k * t)); g.rotation.y = (1 - t) * Math.PI * 2; }, ease.back).then(() => { g.rotation.y = 0; });
       await sleep(260);
     }
     await sleep(450);
@@ -467,7 +467,7 @@ const INTRO2 = {
     u.uForm.value = 0; u.uStream.value = 0; u.uFade.value = 1; u.uSwirl.value = 5;
     P.pts.visible = true;
     sfx("magic", { vol: .8 });
-    await tween(1800, t => { u.uForm.value = t; }, ease.linear);
+    await directorBeatTween(1800, t => { u.uForm.value = t; }, ease.linear);
     cards.forEach(g => { g.visible = true; setGroupOpacity(g, 0); });
     sfx("jingle_reveal", { vol: .8 });
     cards.forEach((g, i) => revealBurst(g, list[i].s));
@@ -494,7 +494,7 @@ const INTRO2 = {
     }
     await sleep(250);
     sfx("flip");
-    await tween(450, t => cards.forEach(g => { g.rotation.y = Math.PI * (1 - t); }), ease.back);
+    await directorBeatTween(450, t => cards.forEach(g => { g.rotation.y = Math.PI * (1 - t); }), ease.back);
     cards.forEach((g, i) => { g.rotation.set(0, 0, 0); revealBurst(g, list[i].s); });
     sfx("jingle_reveal", { vol: .8 });
   },
@@ -508,7 +508,7 @@ const INTRO2 = {
       const from = home.clone().add(v3(V.visW * .7 * (i ? 1 : -1), V.visH * 1.1, -24));
       g.position.copy(from); g.scale.setScalar(k); g.visible = true;
       sfx("windbig", { rate: 1.2, vol: .6 });
-      await tween(900, t => { g.position.lerpVectors(from, home, t); g.rotation.set(t * 4, t * 3, t * 6); fireTrail(g.position, 8); }, ease.in);
+      await directorBeatTween(900, t => { g.position.lerpVectors(from, home, t); g.rotation.set(t * 4, t * 3, t * 6); fireTrail(g.position, 8); }, ease.in);
       g.rotation.set(0, 0, 0);
       shake(.35); sfx("boom", { vol: .7 }); sfx("crunch", { vol: .6 });
       flashAt(home.clone().add(v3(0, 0, .3)), hdr(0xffb020, 2), 6);
@@ -546,7 +546,7 @@ const INTRO2 = {
       sfx("powerup", { rate: .7 }); sfx("ufo", { vol: .4, rate: 1.5 });
       await tween(1500, t => { speed = 10 + t * t * 140; }, ease.linear);
       cards.forEach(g => { g.visible = true; g.scale.setScalar(k); });
-      await tween(500, t => { cards.forEach(g => { g.position.z = lerp(-60, 0, t); }); speed = 150 * (1 - t) + 5; }, ease.out);
+      await directorBeatTween(500, t => { cards.forEach(g => { g.position.z = lerp(-60, 0, t); }); speed = 150 * (1 - t) + 5; }, ease.out);
       sfx("laser", { rate: .7 }); sfx("jingle_reveal", { vol: .8 });
       cards.forEach((g, i) => revealBurst(g, list[i].s));
       flashAt(v3(0, 0, .3), hdr(0x9fd8ff, 2), 8);
@@ -576,7 +576,7 @@ const INTRO2 = {
       await sleep(1400);
       bubble("ジャーン！", v3(0, V.visH * .25, 1.4), 800);
       sfx("cloth"); sfx("cloth", { delay: .15 });
-      await tween(800, t => {
+      await directorBeatTween(800, t => {
         L.position.x = lerp(-W / 4, -W * .75, t); Rr.position.x = lerp(W / 4, W * .75, t);
         L.scale.x = Rr.scale.x = width * (1 - t * .5);
       }, ease.inOut);
@@ -590,7 +590,7 @@ const INTRO2 = {
   async roulette(list, cards, k) {
     const pool = studentsOriginal;
     cards.forEach(g => { g.visible = true; g.scale.setScalar(k); });
-    const stopAt = cards.map((g, i) => 1500 + i * 700);
+    const stopAt = cards.map((g, i) => directorBeatDuration(1500 + i * 700));
     const t0 = show2Now();
     const stopped = cards.map(() => false);
     await new Promise(res => {
@@ -633,7 +633,7 @@ const INTRO2 = {
     const homes = cards.map(g => g.position.clone());
     cards.forEach(g => { g.visible = true; g.scale.setScalar(k); });
     sfx("powerup");
-    await tween(900, t => cards.forEach((g, i) => { g.position.y = lerp(-V.visH * .8, homes[i].y, t); g.rotation.y = (1 - t) * Math.PI * 3; }), ease.out);
+    await directorBeatTween(900, t => cards.forEach((g, i) => { g.position.y = lerp(-V.visH * .8, homes[i].y, t); g.rotation.y = (1 - t) * Math.PI * 3; }), ease.out);
     cards.forEach((g, i) => { g.rotation.set(0, 0, 0); revealBurst(g, list[i].s); });
     tween(500, t => { V.spotFocus = 1 - t; }, ease.inOut);
   },
@@ -657,7 +657,7 @@ const INTRO2 = {
     bubble("…チャンネル調整中", v3(0, V.visH * .3, 0), 900);
     await tween(400, t => cards.forEach(g => g.scale.set(k, k * (1 - t * .97), k)), ease.in);
     cards.forEach((g, i) => g.userData.setFace(list[i].s));
-    await tween(420, t => cards.forEach(g => g.scale.set(k, k * Math.max(.03, t), k)), ease.back);
+    await directorBeatTween(420, t => cards.forEach(g => g.scale.set(k, k * Math.max(.03, t), k)), ease.back);
     cards.forEach((g, i) => revealBurst(g, list[i].s));
     sfx("jingle_reveal", { vol: .8 });
   },
@@ -767,7 +767,7 @@ const TRAVEL2 = {
       const ctrl = p0.clone().lerp(P, .4).add(v3((i ? 1 : -1) * .8, 2.3, 1.2));
       return sleep(i * 200).then(() => {
         sfx("whoosh", { pan: P.x / V.visW });
-        return tween(1050, t => {
+        return directorBeatTween(1050, t => {
           g.position.copy(bez(p0, ctrl, P, t));
           g.scale.setScalar(lerp(s0, 1, t));
           g.rotation.set(0, Math.sin(t * Math.PI) * (i ? -.7 : .7), -Math.sin(t * Math.PI) * .15);
@@ -794,9 +794,10 @@ const TRAVEL2 = {
       const approach = frontRowImpact
         ? t => t < split ? .8 * ease.out(t / split) : lerp(.8, 1, (t - split) / (1 - split))
         : ease.inOut;
+      const diveMs = directorBeatDuration(frontRowImpact ? approachMs + slowMs : 1000);
       await Promise.all([
-        camGo(pose, frontRowImpact ? approachMs + slowMs : 1000, approach),
-        tween(frontRowImpact ? approachMs + slowMs : 950, t => {
+        camGo(pose, diveMs, approach),
+        tween(directorBeatEnabled ? diveMs : frontRowImpact ? approachMs + slowMs : 950, t => {
           g.position.copy(bez(p0, ctrl, P, t));
           g.scale.setScalar(lerp(s0, 1, t));
           g.rotation.y = Math.sin(t * Math.PI) * .6;
@@ -827,7 +828,7 @@ const TRAVEL2 = {
       const P = plateLocal(key), from = P.clone().add(v3(rand(-2, 2), V.visH * 1.3, 3));
       g.visible = true;
       sfx("windbig", { rate: 1.3, vol: .6 });
-      await tween(650, t => { g.position.lerpVectors(from, P, t); g.scale.setScalar(lerp(.6, 1, t)); g.rotation.set(0, 0, (1 - t) * 3); fireTrail(g.position, 8); }, ease.in);
+      await directorBeatTween(650, t => { g.position.lerpVectors(from, P, t); g.scale.setScalar(lerp(.6, 1, t)); g.rotation.set(0, 0, (1 - t) * 3); fireTrail(g.position, 8); }, ease.in);
       g.rotation.set(0, 0, 0);
       impact(key, s, 1.1);
       await landCard(g, s, key);
@@ -850,7 +851,7 @@ const TRAVEL2 = {
       const climb = new THREE.QuadraticBezierCurve3(p0, p0.clone().add(v3(0, V.visH * .5, 0)), top);
       const descent = new THREE.QuadraticBezierCurve3(top, P.clone().add(v3(0, 4.5, 1.5)), P);
       const prev = p0.clone(), d = v3(), trail = v3(), UPV = v3(0, 1, 0), turn = new THREE.Quaternion();
-      await tween(2200, t => {
+      await directorBeatTween(2200, t => {
         const p = t < .45 ? climb.getPoint(t / .45, g.position) : descent.getPoint((t - .45) / .55, g.position);
         d.subVectors(p, prev);
         prev.copy(p);
@@ -901,7 +902,7 @@ const TRAVEL2 = {
       ufo.beam.visible = true; sfx("beam");
       const st = above.clone().add(v3(0, -.2, 0));
       g.visible = true; g.position.copy(st);
-      await tween(600, t => { g.position.lerpVectors(st, P, t); g.scale.setScalar(lerp(.1, 1, t)); ufo.beam.scale.set(.9, Math.max(.01, ufo.g.position.y - g.position.y), .9); }, ease.out);
+      await directorBeatTween(600, t => { g.position.lerpVectors(st, P, t); g.scale.setScalar(lerp(.1, 1, t)); ufo.beam.scale.set(.9, Math.max(.01, ufo.g.position.y - g.position.y), .9); }, ease.out);
       ufo.beam.visible = false;
       await landCard(g, s, key);
     }
@@ -935,13 +936,13 @@ const TRAVEL2 = {
         un(); o.pivot.rotation.z = 0;
         const P = plateLocal(key), q0 = g.position.clone();
         sfx("whoosh");
-        await tween(800, t => { g.position.copy(bez(q0, q0.clone().lerp(P, .5).add(v3(0, 1.6, .5)), P, t)); g.scale.setScalar(lerp(1.05, 1, t)); }, ease.inOut);
+        await directorBeatTween(800, t => { g.position.copy(bez(q0, q0.clone().lerp(P, .5).add(v3(0, 1.6, .5)), P, t)); g.scale.setScalar(lerp(1.05, 1, t)); }, ease.inOut);
         await landCard(g, s, key);
       } else {
         const P = plateLocal(key), p0 = g.position.clone(), s0 = g.scale.x;
         await sleep(300);
         sfx("whoosh");
-        await tween(1000, t => { g.position.copy(bez(p0, p0.clone().lerp(P, .4).add(v3(0, 2.2, 1)), P, t)); g.scale.setScalar(lerp(s0, 1, t)); }, ease.inOut);
+        await directorBeatTween(1000, t => { g.position.copy(bez(p0, p0.clone().lerp(P, .4).add(v3(0, 2.2, 1)), P, t)); g.scale.setScalar(lerp(s0, 1, t)); }, ease.inOut);
         await landCard(g, s, key);
       }
     })()));
@@ -959,7 +960,7 @@ const TRAVEL2 = {
         const last = h === pts.length - 1;
         const to = plateLocal(pts[h]).add(last ? v3() : v3(0, .45, .2));
         const ctrl = from.clone().lerp(to, .5).add(v3(0, 2.6, .5));
-        await tween(h === 0 ? 800 : 600, t => { g.position.copy(bez(from, ctrl, to, t)); g.scale.setScalar(lerp(s0, 1, h === 0 ? t : 1)); g.rotation.z = Math.sin(t * Math.PI * 2) * .2; }, ease.linear);
+        await directorBeatTween(h === 0 ? 800 : 600, t => { g.position.copy(bez(from, ctrl, to, t)); g.scale.setScalar(lerp(s0, 1, h === 0 ? t : 1)); g.rotation.z = Math.sin(t * Math.PI * 2) * .2; }, ease.linear);
         g.rotation.z = 0;
         if (!last) {
           bubble(pick(["ボヨン", "ぽよん", "ボイン"]), to.clone().add(v3(0, .6, 0)), 600);
@@ -997,7 +998,7 @@ const TRAVEL2 = {
       sfx("beam"); sfx("phase", { rate: .8, delay: .15 });
       await tween(300, t => { p2.scale.x = t * 1.8; }, ease.out);
       g.visible = true; g.position.copy(P);
-      await tween(450, t => { g.scale.set(Math.max(.01, t), 1 + (1 - t) * .5, 1); g.visible = t > .9 || Math.random() < .7; }, ease.out);
+      await directorBeatTween(450, t => { g.scale.set(Math.max(.01, t), 1 + (1 - t) * .5, 1); g.visible = t > .9 || Math.random() < .7; }, ease.out);
       g.visible = true;
       await tween(250, t => { p2.scale.x = 1.8 * (1 - t); }, ease.in);
       p2.userData.remove();
@@ -1025,7 +1026,7 @@ const TRAVEL2 = {
     await Promise.all(cards.map((g, i) => sleep(i * 300).then(async () => {
       const { s, key } = list[i], P = plateLocal(key);
       const start = v3(P.x + (P.x > 0 ? -1 : 1) * W * .3, H / 2 + 1.5, -2);
-      await tween(2300, t => {
+      await directorBeatTween(2300, t => {
         const p = start.clone().lerp(P, t);
         p.x += Math.sin(t * Math.PI * 3.5 + i) * W * .22 * (1 - t);
         g.position.copy(p);
@@ -1057,7 +1058,7 @@ const TRAVEL2 = {
       }, ease.inOut);
     }));
     cards.forEach(dropCard);
-    await tween(700, t => list.forEach(({ key }) => {
+    await directorBeatTween(700, t => list.forEach(({ key }) => {
       const o = V.seat[key];
       o.jump = 1.3 * t; o.pivot.scale.setScalar(1 + .6 * t); o.flipper.rotation.y = Math.PI + t * Math.PI * 4;
     }), ease.out);
@@ -1083,7 +1084,7 @@ const TRAVEL2 = {
       const { s, key } = list[i], P = plateLocal(key), p0 = g.position.clone(), s0 = g.scale.x;
       return sleep(i * 200).then(() => {
         sfx("whoosh");
-        return tween(950, t => { g.position.copy(bez(p0, p0.clone().lerp(P, .4).add(v3(0, 2.2, 1)), P, t)); g.scale.setScalar(lerp(s0, 1, t)); }, ease.inOut);
+        return directorBeatTween(950, t => { g.position.copy(bez(p0, p0.clone().lerp(P, .4).add(v3(0, 2.2, 1)), P, t)); g.scale.setScalar(lerp(s0, 1, t)); }, ease.inOut);
       }).then(() => landCard(g, s, key));
     }));
     await sleep(600);
@@ -1095,7 +1096,12 @@ const TRAVEL_NEEDS = { decoy: 1 };
 
 /* ---------------- 進行 ---------------- */
 let introDeck2 = null, travelDeck2 = null, lastI2 = null, lastT2 = null, pairCount = 0, pairTotal = 0;
+let pairIntroCursor=0,pairTravelCursor=0;
+const PAIR_INTRO_ORDER=["particles","shell","meteor","warp","curtain","roulette","search","glitch","gyroscope","crystalRise","depthGates","starMap","show2Chalk","show2Hologram","show2Ribbon","show2Freeze","pop"];
+const PAIR_TRAVEL_ORDER=["arc","rockets","teleport","meteorDrop","lightRails","doubleHelix","ufo","bounce","ringSlalom","spot","ceilingCrane","decoy","rise","wind","dive","cats"];
+function pairFixedChoice(list,cursor,ok){for(let i=0;i<list.length;i++){const j=(cursor+i)%list.length;if(ok(list[j]))return [list[j],(j+1)%list.length];}return [list.find(ok),cursor];}
 function resetPairDeck(total = 0) {
+  pairIntroCursor=pairTravelCursor=0;
   introDeck2 = new Deck(Object.keys(INTRO2).filter(name => show2Config.newEffects || !name.startsWith('show2')));
   travelDeck2 = new Deck(Object.keys(TRAVEL2).filter(name => ENABLE_CAT || name !== "cats"));
   lastI2 = lastT2 = null;
@@ -1109,9 +1115,13 @@ async function announcePair(list, force = {}) {
   show2State.canPauseNow = true;
   try {
   const pending = pendingExcept(list).length;
-  const intro = force.intro || introDeck2.draw(x => x !== lastI2);
+  let intro=force.intro;
+  if(!intro&&directorBeatEnabled)[intro,pairIntroCursor]=pairFixedChoice(PAIR_INTRO_ORDER,pairIntroCursor,x=>Object.hasOwn(INTRO2,x)&&x!==lastI2&&(show2Config.newEffects||!x.startsWith("show2")));
+  intro ||= introDeck2.draw(x => x !== lastI2);
   const forcedTravel = ENABLE_CAT || force.travel !== "cats" ? force.travel : null;
-  const travel = forcedTravel || travelDeck2.draw(x => x !== lastT2 && (TRAVEL_NEEDS[x] || 0) <= pending);
+  let travel=forcedTravel;
+  if(!travel&&directorBeatEnabled)[travel,pairTravelCursor]=pairFixedChoice(PAIR_TRAVEL_ORDER,pairTravelCursor,x=>Object.hasOwn(TRAVEL2,x)&&x!==lastT2&&(ENABLE_CAT||x!=="cats")&&(TRAVEL_NEEDS[x]||0)<=pending);
+  travel ||= travelDeck2.draw(x => x !== lastT2 && (TRAVEL_NEEDS[x] || 0) <= pending);
   lastI2 = intro; lastT2 = travel;
   const { k, xs } = pairLayout(list.length);
   const labels = list.map((_, i) => pairCount + i + 1 === pairTotal ? "ラスト！" : `${pairCount + i + 1}人目`);

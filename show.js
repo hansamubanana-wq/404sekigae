@@ -870,15 +870,15 @@ async function showFinale() {
     tween(700, t => setDeskStrip(o, col, lerp(7, 2.4, t)), ease.out);
   }));
   V.spotSpeed = 4;
-  bgm("finale");
+  await bgm("finale");
   const b = banner("全員決定！", 3000, "finale");
   playMcReaction(mcShow?.last === "unbelievable" ? "wow" : "unbelievable", true);
   confettiShower(6000);
   V.finaleFx?.play(realSeatPositions.map(key => V.seat[key].pivot.position.clone()));
   const palettes = [[0xfbbf24, 0xffffff], [0x2f8cff, 0x7dd3fc], [0xff4fb0, 0xfda4d4], [0xa78bfa, 0xffffff], [0x34d399, 0xfbbf24]];
   for (let i = 0; i < 12; i++) {
-    firework(pick(palettes));
-    await sleep(rand(160, 330));
+    firework(directorBeatEnabled ? palettes[i % palettes.length] : pick(palettes));
+    await sleep(directorBeatEnabled ? (60 / 125) * 500 * TIME_SCALE : rand(160, 330));
   }
   await Promise.all([b, orbit]);
   V.spotSpeed = 1;
@@ -891,7 +891,7 @@ async function firework(pal) {
   const from = v3(rand(-W * .4, W * .4) * scale, -H * .7 * scale, z);
   const to = v3(from.x + rand(-.5, .5), rand(H * .05, H * .38) * scale, z);
   const trail = hdr(0xffd58a, 2);
-  await tween(rand(550, 800), t => {
+  await directorBeatTween(directorBeatEnabled ? 650 : rand(550, 800), t => {
     const p = from.clone().lerp(to, t);
     burst(p, trail, 2, .3, { life: .45, size: .09, grav: 1 });
   }, ease.out);
