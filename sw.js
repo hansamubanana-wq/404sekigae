@@ -1,10 +1,27 @@
 // オフラインでも開けるようにするキャッシュ
 // ・このサイトのファイル: ネットを優先 (更新がすぐ反映される)。つながらないときはキャッシュ
 // ・three.js やフォントなど外部のファイル: キャッシュを優先
-const CACHE = "sekigae-v47";
+const CACHE = "sekigae-v58";
 // 音声はアプリが必要なタイミングで読み込むので、事前キャッシュには含めない。
 const CORE = [
-  "./", "index.html", "style.css", "students.js", "seat-mix.js", "sound.js", "app.js", "stage-arch.js", "dj-booth.js", "finale-fx.js", "world.js", "models.js", "mc-model.js", "mc-suit.js", "mc.js", "groove.js", "extras.js", "bomb.js", "frontrow.js", "pair.js", "show.js",
+  "./", "index.html", "style.css", "students.js", "seat-mix.js", "sound.js", "app.js", "stage-arch.js", "dj-booth.js", "finale-fx.js", "world.js", "models.js", "mc-model.js", "mc-suit.js", "mc.js", "groove.js", "extras.js", "frontrow.js", "pair.js", "show.js",
+  "vendor/three/build/three.core.min.js",
+  "vendor/three/build/three.module.min.js",
+  "vendor/three/examples/jsm/environments/RoomEnvironment.js",
+  "vendor/three/examples/jsm/geometries/RoundedBoxGeometry.js",
+  "vendor/three/examples/jsm/loaders/GLTFLoader.js",
+  "vendor/three/examples/jsm/postprocessing/EffectComposer.js",
+  "vendor/three/examples/jsm/postprocessing/MaskPass.js",
+  "vendor/three/examples/jsm/postprocessing/OutputPass.js",
+  "vendor/three/examples/jsm/postprocessing/Pass.js",
+  "vendor/three/examples/jsm/postprocessing/RenderPass.js",
+  "vendor/three/examples/jsm/postprocessing/ShaderPass.js",
+  "vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js",
+  "vendor/three/examples/jsm/shaders/CopyShader.js",
+  "vendor/three/examples/jsm/shaders/LuminosityHighPassShader.js",
+  "vendor/three/examples/jsm/shaders/OutputShader.js",
+  "vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
+  "show2.js", "show2.css", "control.html", "control.js",
   "sounds/_list.json", "manifest.webmanifest", "icons/favicon.ico", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
 ];
 
@@ -15,7 +32,7 @@ self.addEventListener("install", e => {
 self.addEventListener("activate", e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith("sekigae-") && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -34,11 +51,20 @@ self.addEventListener("fetch", e => {
           if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
           return res;
         })
-        .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match("index.html")))
+        .catch(async () => {
+          const cache = await caches.open(CACHE);
+          const hit = await cache.match(req);
+          if (hit) return hit;
+          if (req.mode === "navigate") {
+            const page = await cache.match("index.html");
+            if (page) return page;
+          }
+          return new Response("Resource unavailable offline", { status: 503 });
+        })
     );
   } else {
     e.respondWith(
-      caches.match(req).then(hit => hit || fetch(req).then(res => {
+      caches.open(CACHE).then(cache => cache.match(req)).then(hit => hit || fetch(req).then(res => {
         if (res.ok || res.type === "opaque") { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
         return res;
       }))

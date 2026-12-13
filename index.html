@@ -19,13 +19,14 @@
 <meta property="og:image:height" content="630" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800;900&family=Shippori+Mincho:wght@800&family=DotGothic16&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800;900&family=Shippori+Mincho:wght@800&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="show2.css" />
 <script type="importmap">
 {
   "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+    "three": "./vendor/three/build/three.module.min.js",
+    "three/addons/": "./vendor/three/examples/jsm/"
   }
 }
 </script>
@@ -33,12 +34,12 @@
 
 <body>
 <canvas id="scene"></canvas>
-<div id="frontImpactFlash" aria-hidden="true" hidden></div>
 
 <header class="hud">
   <div class="brand">
     <div class="logo"><span class="logo-num">404</span><span class="logo-txt">席替え</span></div>
     <div class="status" id="status"></div>
+    <div id="appNotice" class="app-notice" role="alert" hidden></div>
   </div>
   <div class="seat-tools" id="seatTools" aria-label="席の操作" hidden>
     <div class="seat-modes" role="group" aria-label="操作モード">
@@ -105,6 +106,13 @@
   <output aria-label="拍の補正値"></output>
   <button type="button" data-delta="0.02" aria-label="拍を0.02秒遅らせる">+0.02</button>
 </div>
+<div id="show2Title" hidden><strong>404</strong><span>SEAT SHUFFLE</span></div>
+<div id="show2Tools"><button id="show2Control" type="button">上映モード</button><button id="show2Edit" type="button">演出エディタ</button></div>
+<dialog id="show2Editor"><h2>404 演出エディタ</h2><p>本番と同じ3D空間でオープニングをプレビューできます。</p>
+<form id="show2Form">
+<fieldset><legend>演出の有効化</legend><label>オープニング<input name="opening" type="checkbox"></label><label>黒板ビジョン<input name="board" type="checkbox"></label><label>音楽連動照明<input name="lights" type="checkbox"></label><label>シネマカメラ<input name="camera" type="checkbox"></label><label>状況別MC<input name="mc" type="checkbox"></label><label>新規ランダム演出<input name="newEffects" type="checkbox"></label><label>追加フィナーレ<input name="finale" type="checkbox"></label></fieldset>
+<fieldset><legend>タイミング・ビジュアル</legend><label>オープニング秒数<input name="openingSeconds" type="number" min="1.5" max="5" step="0.1"></label><label>名前の表示時間 (ms)<input name="holdMs" type="number" min="500" max="4000" step="100"></label><label>追加フィナーレ秒数<input name="finaleSeconds" type="number" min="5" max="20" step="0.5"></label><label>照明強度<input name="lightPower" type="range" min="0" max="1.5" step="0.05"></label><label>照明色<input name="palette" type="color"></label><label>黒板タイトル<input name="boardTitle" maxlength="48"></label></fieldset><fieldset><legend>Logo duration</legend><div id="show2Timeline"></div></fieldset>
+<div class="show2-actions"><button type="submit">保存</button><button type="button" id="show2Preview">プレビュー</button><button type="button" id="show2Defaults">初期設定</button><button type="button" id="show2Export">JSON出力</button><label>JSON読込<input type="file" id="show2Import" accept=".json,application/json"></label><button type="button" onclick="this.closest('dialog').close()">閉じる</button></div></form></dialog>
 <script src="students.js"></script>
 <script src="seat-mix.js"></script>
 <script src="sound.js"></script>
@@ -119,9 +127,9 @@
 <script src="mc.js"></script>
 <script src="groove.js"></script>
 <script src="extras.js"></script>
-<script src="bomb.js"></script>
 <script src="frontrow.js"></script>
 <script src="pair.js"></script>
 <script src="show.js"></script>
+<script src="show2.js"></script>
 </body>
 </html>

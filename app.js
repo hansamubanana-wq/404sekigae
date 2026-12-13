@@ -50,7 +50,7 @@ function createInitialSeats() {
 /* ---------- 道具 ---------- */
 // ?slow=0.2 で全体をスロー再生 (確認用)
 const TIME_SCALE = Math.min(1, +new URLSearchParams(location.search).get("slow") || 1);
-const sleep = ms => new Promise(r => setTimeout(r, ms / TIME_SCALE));
+const sleep = ms => typeof show2Delay === "function" ? show2Delay(ms / TIME_SCALE) : new Promise(r => setTimeout(r, ms / TIME_SCALE));
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
@@ -66,12 +66,13 @@ const activeTweens = new Set();
 
 function tween(ms, fn, e = ease.inOut) {
   return new Promise((resolve, reject) => {
-    const start = performance.now();
+    const clock = () => typeof show2Now === "function" ? show2Now() : performance.now();
+    const start = clock();
     const managed = worldReady;
     fn(e(0));   // 最初の状態をすぐ反映 (1コマだけ完成形が見えるのを防ぐ)
     function step(now) {
       try {
-        const t = Math.min(1, Math.max(0, now - start) * TIME_SCALE / ms);
+        const t = Math.min(1, Math.max(0, clock() - start) * TIME_SCALE / ms);
         fn(e(t));
         if (t >= 1) {
           activeTweens.delete(step);
@@ -98,25 +99,25 @@ function shuffleArray(array) {
 
 const seatMix = buildSeatMix(realSeatPositions, seatNeighbors, seatIndices);
 
-function shuffleSeatStudents(layout, movable) {
+function shuffleSeatStudents(layout, movable, warnings = []) {
   const creatorIndex = movable.findIndex(key => layout[key].no === CREATOR_STUDENT_NO);
   const creator = layout[movable[creatorIndex]];
   const rear = creator ? movable.filter(key => Number(key.split("-")[0]) >= rows - 2) : [];
   const keepCreator = creator && !rear.length;
   if (keepCreator) {
-    console.warn("後ろ2列に動かせる席がないため、土蔵さんの席を維持します。");
+    warnings.push("指定された後方2列に移動可能な席がないため、対象者の現在の席を維持します。");
   }
   const drawing = keepCreator ? movable.filter((_, i) => i !== creatorIndex) : movable;
   const reserved = rear.length ? { student: creator, seats: rear } : undefined;
   const boySeat = drawing.includes(FRONT_ROW.key) ? FRONT_ROW.key : undefined;
   if (!boySeat && layout[FRONT_ROW.key].gender !== "boy") {
-    console.warn("最前列中央の席は固定または今回の対象外のため、女子の席を維持します。");
+    warnings.push("最前列中央が固定または対象外のため、現在の配置を維持します。");
   }
   if (boySeat && !drawing.some(key => layout[key].gender === "boy" && layout[key] !== reserved?.student)) {
-    console.warn("最前列中央に割り当てられる男子が動かせる席にいないため、今回の席替えを見送ります。");
+    warnings.push("最前列中央の条件を満たす生徒が移動可能な席にいないため、席替えを実行できません。");
     return null;
   }
-  const result = chooseSeatMix(layout, drawing, realSeatPositions, seatNeighbors, seatMix, { reserved, boySeat });
+  const result = chooseSeatMix(layout, drawing, realSeatPositions, seatNeighbors, seatMix, { reserved, boySeat, onFallback: ({ violations, largest }) => warnings.push(`隣席条件を完全に満たす配置が見つかりませんでした（条件違反 ${violations} 人、最大の同性グループ ${largest} 人）。`) });
   if (keepCreator) result.splice(creatorIndex, 0, creator);
   return result;
 }
@@ -142,12 +143,33 @@ function decodeSeatSnapshot(data) {
   return { seats: loaded, locked: new Set(locks.filter(k => realSeatPositions.includes(k))) };
 }
 
+function notifyProblem(message, error) {
+  if (error) console.warn(message, error);
+  const notice = document.getElementById("appNotice");
+  if (!notice) return;
+  notice.textContent = message;
+  notice.hidden = false;
+}
+function clearProblem() {
+  const notice = document.getElementById("appNotice");
+  if (notice) { notice.hidden = true; notice.textContent = ""; }
+}
+let saveFeedbackTimer;
 function saveSeats() {
-  try { localStorage.setItem("404seats", JSON.stringify(seatSnapshot())); } catch {}
+  clearProblem();
   const btn = document.getElementById("saveBtn");
+  clearTimeout(saveFeedbackTimer);
+  btn.classList.remove("done");
+  try {
+    localStorage.setItem("404seats", JSON.stringify(seatSnapshot()));
+  } catch (error) {
+    notifyProblem("座席を保存できませんでした。ブラウザの保存設定・空き容量を確認してください。", error);
+    return false;
+  }
   btn.classList.add("done");
   sfx("save");
-  setTimeout(() => btn.classList.remove("done"), 1300);
+  saveFeedbackTimer = setTimeout(() => btn.classList.remove("done"), 1300);
+  return true;
 }
 
 function loadSeats() {
@@ -156,7 +178,10 @@ function loadSeats() {
     if (!raw) return;
     const loaded = decodeSeatSnapshot(JSON.parse(raw));
     if (loaded) ({ seats, locked } = loaded);
-  } catch {}
+    else notifyProblem("保存された座席表を読み込めませんでした。初期配置を表示しています。");
+  } catch (error) {
+    notifyProblem("座席表の読み込みに失敗しました。初期配置を表示しています。", error);
+  }
 }
 
 function readSeatHistory() {
@@ -181,7 +206,9 @@ function writeSeatHistory(...entries) {
 }
 
 function recordSeatHistory(operation) {
-  writeSeatHistory({ ...seatSnapshot(), at: Date.now(), operation });
+  if (!writeSeatHistory({ ...seatSnapshot(), at: Date.now(), operation })) {
+    notifyProblem("座席履歴を保存できませんでした。現在の座席表はそのままです。");
+  }
 }
 
 function openSeatHistory() {
@@ -239,6 +266,7 @@ function setBusy(state) {
   document.body.classList.toggle("busy", state);
   updateStatus();
   updateSeatTools();
+  if (typeof show2Publish === 'function') show2Publish();
 }
 
 function seatIsLocked(key) {
@@ -360,7 +388,7 @@ async function swapSeats(key, other) {
   try {
     await animateSeatReplay(moves, assign);
   } catch (error) {
-    console.error(error);
+    notifyProblem("入れ替え演出でエラーが発生しました。座席結果は反映されます。", error);
   } finally {
     assign();
     recordSeatHistory("手動で入れ替え");
@@ -395,8 +423,29 @@ async function shuffleSeats(scope = null) {
   if (busy || !canStartShuffle) return;
   const movable = realSeatPositions.filter(pos => !locked.has(pos) && (!scope || scope.has(pos)));
   if (movable.length < (scope ? 2 : 1)) return;
-  const shuffled = shuffleSeatStudents(seats, movable);
-  if (!shuffled) return;
+  clearProblem();
+  const warnings = [];
+  let shuffled;
+  try {
+    shuffled = shuffleSeatStudents(seats, movable, warnings);
+    if (shuffled && (shuffled.length !== movable.length ||
+        shuffled.some(s => !s) ||
+        new Set(shuffled).size !== movable.length ||
+        shuffled.some(s => !movable.some(key => seats[key] === s)))) {
+      throw new Error("Invalid seat assignment");
+    }
+  } catch (error) {
+    notifyProblem("抽選中にエラーが発生しました。現在の座席を維持します。", error);
+    return;
+  }
+  if (!shuffled) {
+    notifyProblem(warnings.join(" ") || "条件を満たす席替えができませんでした。");
+    return;
+  }
+  if (warnings.length && !window.confirm(warnings.join("\n") + "\n\nこの条件で続行しますか？")) {
+    notifyProblem("席替えを中止しました。現在の座席は変更されていません。");
+    return;
+  }
   setSeatMode(null);
   movable.forEach((pos, i) => { seats[pos] = shuffled[i]; });
 
@@ -408,11 +457,14 @@ async function shuffleSeats(scope = null) {
 
   replayScope = scope;
   setBusy(true);
+  show2Start(movable.length);
   try {
     V.fixedView = false;
     hidden = new Set(movable);
     if (scope) realSeatPositions.forEach(seatLook);
     lastIntro = lastFly = null;
+    if (!scope) { show2State.canPauseNow=true; try { await show2Opening(); } finally { show2State.canPauseNow=false; } }
+    await show2Checkpoint();
     const mc = scope ? null : await playMcIntro(unlocked).catch(error => {
       console.warn("司会者の演出を開始できませんでした", error);
       return null;
@@ -424,12 +476,12 @@ async function shuffleSeats(scope = null) {
     const order = makeAnnouncementOrder(movable, seats);
     const rounds = makeRounds(order);
     const frontAtEnd = rounds.at(-1).includes(FRONT_ROW.key);
-    bombArm(rounds.findIndex(round => round.includes(FRONT_ROW.key)));
     const R = rounds.length;
     resetDecks();
     resetPairDeck(order.length);
     for (let r = 0; r < R; r++) {
-      bombRound(r);
+      show2Round();
+      await show2Checkpoint();
       if (R >= 6 && r === Math.floor(R / 2)) await cutHalfway(hidden.size);
       if (!frontAtEnd && R >= 4 && r === R - 2) await cutTension(hidden.size);
       const list = rounds[r].map(key => ({ s: seats[key], key }));
@@ -450,10 +502,15 @@ async function shuffleSeats(scope = null) {
         await announcePair(list);
       }
     }
+    show2State.done = movable.length;
+    await show2Checkpoint();
     await showFinale();
+    show2State.canPauseNow=true;
+    try { await show2Complete(); } finally { show2State.canPauseNow=false; }
   } catch (e) {
-    console.error(e);
+    notifyProblem("発表演出でエラーが発生しました。座席結果は保持されています。", e);
   } finally {
+    show2End();
     endMcShow();
     bgmHome();
     if (worldReady) {
@@ -544,12 +601,15 @@ addEventListener("DOMContentLoaded", () => {
       document.body.classList.add("ready");
     })
     .catch(e => {
-      console.error(e);
+      notifyProblem("3D表示を初期化できなかったため、2D座席表で続行します。", e);
+      worldReady = false;
+      try { V.renderer?.setAnimationLoop(null); } catch {}
       document.body.classList.add("fallback");
     })
     .finally(() => {
       canStartShuffle = true;
       document.getElementById("shuffleBtn").disabled = busy;
       updateSeatTools();
+      show2Publish();
     });
 });

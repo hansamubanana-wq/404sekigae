@@ -29,7 +29,6 @@ const MC_PUSH_IN_AT = BGM_GRID.main.first + 8 * BGM_GRID.main.beat;
 const MC_NEXT_LINE_AT = BGM_GRID.main.first + 10 * BGM_GRID.main.beat;
 const MC_QUERY = new URLSearchParams(location.search);
 const MC_TUNE_BEAT = MC_QUERY.has("beatOffset");
-const MC_FULL_INTRO = MC_TUNE_BEAT || MC_QUERY.get("intro") === "1";
 const MC_BEAT_KEY = "404-mc-beat-offset";
 
 function mcBeatOffset(value) {
@@ -59,7 +58,6 @@ if (MC_TUNE_BEAT) {
   controls.hidden = false;
 }
 
-const MC_SEEN_KEY = "404-mc-intro-seen";
 const MC_REACTIONS = {
   good: "GOOD!!",
   nice: "NICE ONE!!",
@@ -71,7 +69,6 @@ const MC_REACTIONS = {
 };
 const MC_CASUAL_REACTIONS = ["good", "nice", "oh", "wow", "yes", "next"];
 let mcHost = null;
-let mcSeen = false;
 let mcShow = null;
 
 async function decodeMcVoice(ctx, path) {
@@ -354,7 +351,8 @@ function mcCamera(rig, actor, t, dialogue, short, offset, anticipation, musicWid
   aim.set(actor.position.x, lerp(lerp(.96, .97, tracking), lerp(1.48, 1.58, emphasis), settle), actor.position.z);
   camera.lookAt(aim);
   // 歩き始めは足元へのカット。教室全景から補間して教卓を横切らない。
-  const enter = short ? 1 - ease.out(clamp01((t - offset) / .30)) : 0;
+  const enterDuration = short ? .30 : 1.75;
+  const enter = 1 - ease.inOut(clamp01((t - offset) / enterDuration));
   camera.position.lerp(from, enter).lerp(defaultPos, wide);
   camera.quaternion.slerp(fromRotation, enter).slerp(defaultRotation, wide);
   return wide;
@@ -374,9 +372,8 @@ async function playMcIntro(unlocked) {
   const current = ui.querySelector(".mc-current");
   const previousText = previous.querySelector(".mc-text");
   const currentText = current.querySelector(".mc-text");
-  let short = mcSeen;
-  try { short ||= sessionStorage.getItem(MC_SEEN_KEY) === "1"; } catch {}
-  short &&= !MC_FULL_INTRO;
+  // Always play the complete MC introduction for a full seat shuffle.
+  const short = false;
   const offset = short ? MC_SHORT_AT : 0;
   const main = !short && host.musicCall && (BGM.buffers.get("main") || await loadBgm("main").catch(error => {
     console.warn("司会者のBGMを読み込めませんでした", error);
@@ -538,8 +535,6 @@ async function playMcIntro(unlocked) {
       }
     }
     rise = mcTransitionSfx("rise", { vol: .29, delay: Math.max(0, start + lastShift + MC_RISE_AT - offset - ctx.currentTime) });
-    mcSeen = true;
-    try { sessionStorage.setItem(MC_SEEN_KEY, "1"); } catch {}
     V.camRig = () => {
       const audioNow = audioOutputTime(ctx);
       const t = offset + Math.max(0, audioNow - start);

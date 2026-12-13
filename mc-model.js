@@ -305,13 +305,13 @@ function animateMcDetails(host, time, voice, accent, drive, cameraAngle) {
     eye.scale.y = blink * (1 + .07 * accent);
     pupil.position.set(gazeX, .006 * Math.sin(time*1.2) + .004 * accent, -.20*Math.abs(gazeX));
     brow.position.y = .168 + .018 * voice + .037 * accent + .010 * gazeX * side;
-    brow.rotation.z = side * (.04 + .14 * accent);
+    brow.rotation.z = side * (.04 + .16 * accent + .025 * Math.sin(time*1.4));
   }
 
-  const response = Math.min(1,dt * 22);
+  const response = 1 - Math.exp(-Math.max(0,dt) * 27);
   motion.spread = lerp(motion.spread,voiceShape[0],response);
   motion.opening = lerp(motion.opening,voiceShape[1],response);
-  const active = smoothGroove(voice*1.40);
+  const active = smoothGroove(Math.min(1,voice*1.55));
   const spread = motion.spread;
   const opening = motion.opening;
   const weights = host.mouth.morphTargetInfluences;
@@ -475,7 +475,7 @@ function poseMc(host, t, walkTime, walking, voice, cameraAngle = 0, musicHit = 0
 function poseMcWaiting(host, t, voice, gesture, strong) {
   const sway = Math.sin(t * 1.65);
   updateMcShadow(host, 0, 0, .25 * gesture);
-  host.body.position.y = .012 + .012 * sway;
+  host.body.position.y = .012 + .012 * sway + .006 * Math.sin(t*2.1);
   host.body.rotation.z = .028 * sway - .035 * gesture;
   host.body.rotation.y = 0;
   host.body.position.x = .019 * Math.sin(t * 1.24);
@@ -492,7 +492,9 @@ function poseMcWaiting(host, t, voice, gesture, strong) {
   const free = host.arms[1];
   free.open.visible = gesture > .35 && !strong;
   free.fist.visible = !free.open.visible;
-  host.head.rotation.set(-.025 * sway - .09 * gesture, .09 * Math.sin(t * .73), .026 * sway);
+  const lookYaw = Math.atan2(V.camera.position.x - host.actor.position.x, Math.max(1,V.camera.position.z - host.actor.position.z));
+  host.head.rotation.set(-.025 * sway - .09 * gesture, .12 * Math.sin(t * .73) + .18 * Math.tanh(lookYaw), .026 * sway);
+  host.body.rotation.y = .05 * Math.tanh(lookYaw) + .06 * gesture;
   poseMcHands(host, gesture, strong ? 0 : gesture, gesture * Math.sin(t * 8) * .65);
   const angle = Math.atan2(V.camera.position.x - host.actor.position.x,V.camera.position.z - host.actor.position.z);
   animateMcDetails(host,t,voice,gesture,.30*sway + .38*gesture + .33*groove.swing*groove.power,angle);

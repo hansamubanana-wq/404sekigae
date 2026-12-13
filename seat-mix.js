@@ -73,7 +73,7 @@ function scoreSeatMix(genders, neighbors, seen, queue) {
   return { violations, largest };
 }
 
-function chooseSeatMix(layout, movable, positions, neighbors, mix, { reserved, boySeat }) {
+function chooseSeatMix(layout, movable, positions, neighbors, mix, { reserved, boySeat, onFallback }) {
   const { random, floor } = Math;
   const indices = movable.map(key => mix.indexByKey.get(key));
   const front = boySeat === undefined ? -1 : mix.indexByKey.get(boySeat);
@@ -160,6 +160,7 @@ function chooseSeatMix(layout, movable, positions, neighbors, mix, { reserved, b
     }
   }
   if (!accepted) {
+    onFallback?.(bestResult);
     console.warn(`男女の隣席条件を満たす配置が見つかりませんでした（${budget}回）。試した中で違反人数と最大の同性の塊の合計が最少の配置を採用します（違反${bestResult.violations}人、最大${bestResult.largest}人）。`);
   }
 

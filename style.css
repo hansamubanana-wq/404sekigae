@@ -34,14 +34,6 @@ body {
   transition: opacity 1.2s ease;
 }
 body.ready #scene { opacity: 1; }
-#frontImpactFlash {
-  position: fixed;
-  inset: 0;
-  z-index: 12;
-  pointer-events: none;
-  background: #fff2dc;
-  opacity: 0;
-}
 
 /* ===== 上のバー ===== */
 .hud {
@@ -78,6 +70,16 @@ body.ready #scene { opacity: 1; }
 .logo-txt { font-size: 22px; letter-spacing: .3em; color: #fff; }
 
 .status { font-size: 15px; font-weight: 800; color: var(--muted); letter-spacing: .1em; min-height: 1em; }
+.app-notice {
+  position: fixed; left: max(12px, env(safe-area-inset-left));
+  bottom: max(12px, env(safe-area-inset-bottom)); z-index: 25;
+  max-width: min(32rem, calc(100vw - 24px)); padding: 10px 14px;
+  border: 1px solid #e9b75b; border-radius: 9px;
+  background: #16131c; color: #ffe8bc; font-size: 13px;
+  line-height: 1.5; box-shadow: 0 4px 22px #0008;
+}
+.app-notice[hidden] { display: none; }
+@media print { .app-notice { display: none !important; } }
 .status b {
   display: inline-block;
   min-width: 1.6em;
@@ -497,56 +499,33 @@ body.letterbox::before, body.letterbox::after { transform: none; }
   overflow-wrap: anywhere;
   pointer-events: none;
 }
-/* 装置の白い画面に映す 3・2・1 と名前 (画面の傾きに合わせて matrix3d で変形) */
+/* 金庫動画の名前 */
 .fr-screen {
   position: fixed;
-  left: 0; top: 0;
-  width: 1000px; height: 615px;
-  transform-origin: 0 0;
-  pointer-events: none;
-  mix-blend-mode: multiply;
-  font-family: "DotGothic16", "Hiragino Sans", "Yu Gothic", monospace;
-  color: rgba(16, 22, 20, .93);
-}
-.fr-screen::after {   /* 液晶の走査線 */
-  content: "";
-  position: absolute; inset: 0;
-  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .07) 0 3px, transparent 3px 7px);
-  opacity: 0;
-}
-.fr-screen.lit::after { opacity: 1; }
-.fr-count, .fr-name {
-  position: absolute; left: 50%; top: 50%;
   transform: translate(-50%, -50%);
-  white-space: nowrap;
-  line-height: 1;
-  opacity: 0;
-  text-shadow: 3px 0 0 rgba(16, 22, 20, .18), -2px 0 0 rgba(16, 22, 20, .1);
+  pointer-events: none;
+  z-index: 0;
 }
-.fr-count { font-size: 430px; -webkit-text-stroke: 7px currentColor; }
-.fr-count.on { opacity: 1; animation: frCount 1s linear both; }
-.fr-name { letter-spacing: .08em; text-indent: .08em; -webkit-text-stroke: 3px currentColor; }
-.fr-name.on { opacity: 1; animation: frNameIn .75s steps(1) both, frHum 2.4s 0.8s ease-in-out infinite; }
-@keyframes frCount {
-  0%   { opacity: 0; transform: translate(-50%, -50%) scale(1.22); filter: blur(6px); }
-  4%   { opacity: 1; transform: translate(-47%, -50%) scale(1.06); filter: blur(0); }
-  7%   { opacity: .25; transform: translate(-53%, -50%) scale(1.03); }
-  10%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-  70%  { opacity: 1; }
-  74%  { opacity: .55; }
-  77%  { opacity: 1; }
-  100% { opacity: .9; transform: translate(-50%, -50%) scale(.97); }
+.fr-name {
+  white-space: nowrap;
+  line-height: 1.2;
+  visibility: hidden;
+  font-family: "M PLUS Rounded 1c", "Hiragino Sans", sans-serif;
+  font-weight: 900;
+  letter-spacing: .06em;
+  /* 金色に光る金庫の中に置くので、濃い藍色の文字に白金の光の縁を付けて読みやすくする */
+  color: #121a2a;
+  -webkit-text-stroke: 0;
+  paint-order: stroke fill;
+}
+.fr-name.on {
+  visibility: visible;
+  animation: frNameIn var(--fr-name-fade) ease-out both;
 }
 @keyframes frNameIn {
-  0%   { opacity: .3; transform: translate(-46%, -50%) skewX(-12deg); text-shadow: 14px 0 0 rgba(200, 0, 0, .35), -12px 0 0 rgba(0, 120, 160, .35); }
-  12%  { opacity: 1; transform: translate(-53%, -50%); }
-  20%  { opacity: .15; }
-  28%  { opacity: 1; transform: translate(-49%, -51%) skewX(6deg); text-shadow: -8px 0 0 rgba(200, 0, 0, .3), 9px 0 0 rgba(0, 120, 160, .3); }
-  44%  { opacity: .6; transform: translate(-50%, -50%); }
-  56%  { opacity: 1; }
-  100% { opacity: 1; transform: translate(-50%, -50%); }
+  from { opacity: 0; transform: scale(1.08); filter: blur(.09em) drop-shadow(0 0 .12em #fffbe8) drop-shadow(0 0 .35em #ffd27a); }
+  to { opacity: 1; transform: scale(1); filter: blur(0) drop-shadow(0 0 .12em #fffbe8) drop-shadow(0 0 .35em #ffd27a); }
 }
-@keyframes frHum { 0%, 100% { opacity: 1; } 48% { opacity: .9; } 50% { opacity: .78; } 52% { opacity: .95; } }
 /* 丸くすぼまる暗転 (動画の前後) */
 .fr-iris {
   position: fixed;
@@ -648,7 +627,7 @@ body.fallback .sheet-wrap {
 @media print {
   @page { size: landscape; margin: 10mm; }
   html, body { height: auto; overflow: visible; background: #fff !important; color: #111827; }
-  #scene, #frontImpactFlash, .hud, .loading, .bubble, .banner, .caption, .mc-intro, .mc-reaction, .frontrow, .fr-iris, .fr-debug, .seat-history { display: none !important; }
+  #scene, .hud, .loading, .bubble, .banner, .caption, .mc-intro, .mc-reaction, .frontrow, .fr-iris, .fr-debug, .seat-history { display: none !important; }
   body::before, body::after { display: none; }
   .sheet-wrap { display: flex !important; flex-direction: column; position: static !important; }
   .sheet-desk { color: #111827; border-color: #111827; }

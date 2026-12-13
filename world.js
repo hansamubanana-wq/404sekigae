@@ -585,9 +585,9 @@ async function initWorld(beforeNames) {
   bakeWall(renderer);
   canvas.addEventListener("webglcontextrestored", () => bakeWall(renderer));
   buildRoom();
+  show2BuildRoom();
   buildSpots();
   buildDesks();
-  buildBomb();
   buildStage();
 
   V.camOffset = v3();
@@ -1351,6 +1351,7 @@ function tuneEffects(gap, interval) {
 }
 
 function frame(now) {
+  if (show2State.paused) { V.lastFrameAt = now; V.nextFrameAt = now; return; }
   const interval = 1000 / TARGET_FPS;
   const next = V.nextFrameAt ?? now;
   if (now + 2 < next) return;
@@ -1433,6 +1434,7 @@ function frame(now) {
 
   if (V.onFrame) for (const f of V.onFrame) f(dt, t);
   updateSparks(dt);
+  show2Frame(dt);
   V.composer.render();
 }
 

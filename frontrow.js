@@ -1,30 +1,19 @@
 "use strict";
-/* =========================================================
-   最前列中央の席の特別演出
-   完成動画 media/the_front_row.mp4 (爆弾処理・約43.3秒 / 1280×720 / 24fps・日本語字幕入り) を流す。
-   最後の白い画面 (37.5秒から止め絵) に、画面の傾きに合わせて 3・2・1 を映し、
-   2秒の間 (心音) をおいて当選者の名前を映す。終了画面まで残す。
-   流れ:
-     前振り (黒帯・照明が落ちて席にライトとカメラが寄る・字幕・丸く暗転)
-     → 動画 (通常は操作なし。失敗時はタップで音付き再生をやり直せる)
-     → 締め (終了画面を少し見せて暗転 → 教室に戻って字幕)
-     → 既存の結果表示 (名前カードが席へ)
-   ・通常は最後の3人の中に入れる
-   ========================================================= */
-
+// 最前列中央の発表: 前振り → 金庫動画 → 締め → 名前カードの着地
 const FRONT_ROW = {
   key: `0-${(cols - 1) / 2}`,  // 最前列 (教卓側の1列目) の中央の席
-  src: "media/the_front_row.mp4?v=14",  // 動画を差し替えたら v を上げる
-  countAt: 37.55,             // 3・2・1 を出し始める時刻 (動画の電子音と同じ)
-  nameAt: 42.55,              // 1 のあと2秒おいて名前 (動画のノイズ音と同じ)
-  // 白い画面の四隅 (映像の矩形に対する割合。左上・右上・右下・左下)
-  quad: [[.2758, .2806], [.7016, .2528], [.7172, .7111], [.2914, .7653]],
-  nameSize: 210,              // 名前の文字の大きさ (画面を 1000×615 としたとき)
-  maxW: 860,                  // 名前の最大幅 (同上)
-  scramble: .7,               // 名前が乱れた文字から定まるまでの秒数
-  fromLast: 3,                // 発表の順番: 最後の3人の中に入れる (残り3人を見せてから動画)
-  waitTimeout: 25000,         // 再生開始やバッファ待ちが長引いたら、再生ボタンを出す (ミリ秒)
-  endHold: 2600,              // 動画が終わったあと、終了画面を見せておく時間 (ミリ秒)
+  src: "media/vault/vault-reveal.mp4?v=2",  // 動画を差し替えたら v を上げる
+  duration: 24.156,
+  nameAt: Infinity,           // reveal only after the video finishes
+  nameX: .505,
+  nameY: .455,
+  nameMaxWidth: .72,
+  nameSize: .15,
+  nameFade: .45,
+  cues: [],
+  fromLast: 3,                // 発表の順番: 最後の3人の中に入れる
+  waitTimeout: 25000,         // 再生開始やバッファ待ちの制限時間 (ミリ秒)
+  endHold: 2600,              // 終了画面を見せておく時間 (ミリ秒)
 };
 
 let FR = null;
@@ -38,7 +27,7 @@ function frontRowDom() {
   root.hidden = true;
   root.innerHTML = `
     <video class="fr-video" playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback></video>
-    <div class="fr-screen"><div class="fr-count"></div><div class="fr-name" aria-live="polite"></div></div>
+    <div class="fr-screen"><div class="fr-name" aria-live="polite"></div></div>
     <div class="fr-panel" hidden>
       <p class="fr-status" role="status"></p>
       <button type="button" class="fr-retry" hidden>タップで再生</button>
@@ -50,7 +39,7 @@ function frontRowDom() {
   document.body.append(root, iris);
   FR = {
     root, iris, video: root.querySelector(".fr-video"), name: root.querySelector(".fr-name"),
-    screen: root.querySelector(".fr-screen"), count: root.querySelector(".fr-count"), fullName: "", shown: "",
+    screen: root.querySelector(".fr-screen"),
     panel: root.querySelector(".fr-panel"), status: root.querySelector(".fr-status"),
     retry: root.querySelector(".fr-retry"), skip: root.querySelector(".fr-skip"), active: false,
   };
@@ -96,11 +85,6 @@ function frontRowPreload() {
 
 // iPad が preload を抑える場合も、動画のデータ自体は発表前に端末へ置く。
 async function frontRowPrepare() {
-  // 白い画面に映す文字の字体 (DotGothic16) を先に読み込んでおく
-  try {
-    const chars = "0123456789" + studentsOriginal.map(x => x.name ?? x).join("");
-    document.fonts?.load('100px "DotGothic16"', chars).catch(() => {});
-  } catch {}
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FRONT_ROW.waitTimeout);
   try {
@@ -164,71 +148,20 @@ function frontRowRect() {
   return { left: box.left + (box.width - w) / 2, top: box.top + (box.height - h) / 2, width: w, height: h };
 }
 
-// 長方形 (0,0)-(w,h) を四隅 q へ写す matrix3d (射影変換)
-function frontRowMatrix(w, h, q) {
-  const adj = m => [m[4] * m[8] - m[5] * m[7], m[2] * m[7] - m[1] * m[8], m[1] * m[5] - m[2] * m[4],
-    m[5] * m[6] - m[3] * m[8], m[0] * m[8] - m[2] * m[6], m[2] * m[3] - m[0] * m[5],
-    m[3] * m[7] - m[4] * m[6], m[1] * m[6] - m[0] * m[7], m[0] * m[4] - m[1] * m[3]];
-  const mul = (a, b) => {
-    const c = Array(9);
-    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
-      let v = 0;
-      for (let k = 0; k < 3; k++) v += a[3 * i + k] * b[3 * k + j];
-      c[3 * i + j] = v;
-    }
-    return c;
-  };
-  const mulv = (m, v) => [0, 1, 2].map(i => m[3 * i] * v[0] + m[3 * i + 1] * v[1] + m[3 * i + 2] * v[2]);
-  const basis = p => {
-    const m = [p[0][0], p[1][0], p[2][0], p[0][1], p[1][1], p[2][1], 1, 1, 1];
-    const v = mulv(adj(m), [p[3][0], p[3][1], 1]);
-    return mul(m, [v[0], 0, 0, 0, v[1], 0, 0, 0, v[2]]);
-  };
-  const t = mul(basis(q), adj(basis([[0, 0], [w, 0], [w, h], [0, h]])));
-  const n = t.map(x => x / t[8]);
-  return `matrix3d(${[n[0], n[3], 0, n[6], n[1], n[4], 0, n[7], 0, 0, 1, 0, n[2], n[5], 0, 1].join(",")})`;
-}
-
-// 白い画面の傾きに合わせて 3・2・1 と名前の板を置き、名前が幅に収まる大きさを決める
+// 映像内の指定位置に名前を置き、長い名前は幅に合わせて縮める。
 function frontRowLayoutName() {
-  const r = frontRowRect(), { screen, name } = FR;
-  const q = FRONT_ROW.quad.map(([x, y]) => [r.left + r.width * x, r.top + r.height * y]);
-  screen.style.transform = frontRowMatrix(1000, 615, q);
-  name.textContent = FR.fullName;
-  let fs = FRONT_ROW.nameSize;
-  name.style.fontSize = `${fs}px`;
-  const w = name.scrollWidth;
-  if (w > FRONT_ROW.maxW) { fs *= FRONT_ROW.maxW / w; name.style.fontSize = `${fs}px`; }
-  name.textContent = FR.shown;
+  const { left, top, width, height } = frontRowRect();
+  const { screen, name } = FR;
+  screen.style.left = `${left + width * FRONT_ROW.nameX}px`;
+  screen.style.top = `${top + height * FRONT_ROW.nameY}px`;
+  const size = height * FRONT_ROW.nameSize;
+  name.style.fontSize = `${size}px`;
+  const maxWidth = width * FRONT_ROW.nameMaxWidth / 1.06;  // 登場時の拡大分を含める
+  if (name.scrollWidth > maxWidth) name.style.fontSize = `${size * maxWidth / name.scrollWidth}px`;
 }
 
-// 名前が出た直後は、まだ決まっていない文字を乱れた記号にする
-const FR_NOISE = "■□▲◆＃＊％＆＠？！0123456789アイウエオカキクケコサシスセソ";
-function frontRowNameText(dt) {
-  const full = [...FR.fullName], k = FRONT_ROW.scramble;
-  if (dt >= k) return FR.fullName;
-  const fixed = Math.floor(full.length * Math.max(0, dt - .15) / (k - .15));
-  return full.map((ch, i) => (i < fixed || ch === " " || ch === "　") ? ch
-    : FR_NOISE[Math.floor(Math.random() * FR_NOISE.length)]).join("");
-}
-
-// 再生位置から 3・2・1 と名前の表示を決める
-function frontRowSync(t) {
-  if (!FR) return;
-  const { count, name, screen } = FR;
-  const c = t - FRONT_ROW.countAt;
-  const digit = (c >= 0 && c < 3) ? String(3 - Math.floor(c)) : "";
-  if (count.textContent !== digit) {
-    count.textContent = digit;
-    count.classList.remove("on");
-    if (digit) { void count.offsetWidth; count.classList.add("on"); }
-  }
-  const dt = t - FRONT_ROW.nameAt;
-  const on = dt >= -.001;
-  name.classList.toggle("on", on);
-  const text = on ? frontRowNameText(dt) : "";
-  if (text !== FR.shown) { FR.shown = text; name.textContent = text; }
-  screen.classList.toggle("lit", !!digit || on);
+function frontRowSyncName(t) {
+  FR.name.classList.toggle("on", t >= FRONT_ROW.nameAt);
 }
 
 /* ---------- 丸くすぼまる暗転 (アイリス) ---------- */
@@ -302,6 +235,8 @@ function playFrontRow(student) {
     let finished = false, waitingForTap = false, triedByTap = false, attempt = 0;
     let waitTimer = 0, loadingTimer = 0, raf = 0, vfc = 0;
     const on = [];
+    const playedCues = new Set();
+    let previousTime = -Infinity;
     const listen = (el, ev, fn) => { el.addEventListener(ev, fn); on.push([el, ev, fn]); };
 
     const clearWait = () => {
@@ -362,26 +297,44 @@ function playFrontRow(student) {
     };
 
     d.active = true;
-    d.fullName = student.name;
-    d.shown = "";
-    d.name.textContent = "";
+    d.name.textContent = student.name;
+    d.name.style.setProperty("--fr-name-fade", `${FRONT_ROW.nameFade}s`);
     d.name.classList.remove("on");
-    d.count.textContent = "";
-    d.count.classList.remove("on");
     d.root.classList.remove("on", "out");
     d.root.hidden = false;
     V.renderHold = true;   // 裏の3Dを止めて動画を滑らかに
     frontRowLayoutName();
 
-    // 名前の表示は「実際に画面に出たコマの時刻」で決める (コマ単位で正確)。使えないブラウザでは currentTime
-    const hasVfc = !!v.requestVideoFrameCallback;
-    const tick = () => { if (!hasVfc) frontRowSync(v.currentTime || 0); raf = requestAnimationFrame(tick); };
-    raf = requestAnimationFrame(tick);
-    if (hasVfc) {
-      const onFrame = (now, meta) => { if (!v.seeking) frontRowSync(meta.mediaTime); vfc = v.requestVideoFrameCallback(onFrame); };
+    const syncPlayback = t => {
+      if (v.seeking || waitingForTap) return;
+      frontRowSyncName(t);
+      FRONT_ROW.cues.forEach(({ t: at, sfx: sound, vol, rate }, i) => {
+        if (at > t || at <= previousTime || playedCues.has(i)) return;
+        playedCues.add(i);
+        sfx(sound, { vol, rate });
+      });
+      previousTime = t;
+    };
+
+    // 表示されたコマの再生時刻を使う。未対応のブラウザでは currentTime で同期する。
+    if (v.requestVideoFrameCallback) {
+      const onFrame = (now, meta) => {
+        if (!v.paused) syncPlayback(meta.mediaTime);
+        vfc = v.requestVideoFrameCallback(onFrame);
+      };
       vfc = v.requestVideoFrameCallback(onFrame);
+    } else {
+      const tick = () => {
+        if (!v.paused) syncPlayback(v.currentTime);
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
     }
-    ["seeking", "seeked"].forEach(ev => listen(v, ev, () => frontRowSync(v.currentTime)));
+    listen(v, "seeked", () => {
+      // 先へ飛ばした区間の音はまとめて鳴らさず、再生済みの音も保持する。
+      previousTime = v.currentTime === 0 ? -Infinity : v.currentTime;
+      frontRowSyncName(v.currentTime);
+    });
 
     listen(d.retry, "click", () => start(true));
     listen(d.skip, "click", () => {
@@ -401,15 +354,38 @@ function playFrontRow(student) {
     });
     listen(v, "loadedmetadata", frontRowLayoutName);
     listen(window, "resize", frontRowLayoutName);
-    listen(window, "orientationchange", () => setTimeout(frontRowLayoutName, 300));
-    listen(v, "ended", () => { frontRowSync(v.duration || 20); finish("done"); });
+    listen(v, "ended", () => {
+      syncPlayback(Number.isFinite(v.duration) ? v.duration : FRONT_ROW.duration);
+      finish("done");
+    });
 
     try {
       if (v.readyState > 0) v.currentTime = 0;
     } catch (error) { frontRowReport("再生位置を戻せませんでした", error); }
-    frontRowSync(0);
+    frontRowSyncName(0);
     start();
   });
+}
+
+async function frontRowReveal(student) {
+  const d = frontRowDom();
+  // Hold the actual last video frame and overlay the live lottery result.
+  for (let n = 3; n >= 1; n--) {
+    d.name.classList.remove("on");
+    d.name.textContent = String(n);
+    frontRowLayoutName();
+    void d.name.offsetWidth;
+    d.name.classList.add("on");
+    sfx("heart", { vol: .65, rate: 1.1 });
+    await sleep(1000);
+  }
+  d.name.classList.remove("on");
+  d.name.textContent = student.name;
+  frontRowLayoutName();
+  void d.name.offsetWidth;
+  d.name.classList.add("on");
+  sfx("chime", { vol: .9 });
+  sfx("magic", { vol: .7 });
 }
 
 function frontRowClose(ms = 0) {
@@ -419,9 +395,13 @@ function frontRowClose(ms = 0) {
     d.root.hidden = true;
     d.root.classList.remove("on", "out");
     d.name.classList.remove("on");
-    d.count.textContent = "";
-    d.count.classList.remove("on");
-    d.screen.classList.remove("lit");
+    d.name.textContent = "";
+    d.status.textContent = "";
+    d.panel.hidden = true;
+    d.retry.hidden = d.skip.hidden = true;
+    try {
+      if (d.video.readyState > 0) d.video.currentTime = 0;
+    } catch (error) { frontRowReport("再生位置を戻せませんでした", error); }
   });
 }
 
@@ -460,17 +440,15 @@ async function announceFrontRow(key, others = [], { finalRound = true } = {}) {
     preview.splice(preview.indexOf(creator), 1);
     preview.splice(creatorIndex, 0, creator);
   }
-  bombApproach(preview.length * 320 + 3520 + BOMB.introMs);   // 候補の提示は実測 3人で約4.5秒
-  BOMB.cover = true;   // 候補カードで画面が隠れている間は、タイマーを大きく合わせてよい
   await showRemaining(preview);
-  BOMB.cover = false;
-  BOMB.beepOK = true;   // ここから動画までだけ、装置の電子音を鳴らす
-  bombApproach(BOMB.introMs);
   const at = await frontRowIntro(key);
   let result = "failed";
   bgmDuck(true);
-  try { result = await playFrontRow(s); } catch (error) { frontRowReport("動画の準備に失敗", error); }
-  finally { bgmDuck(false); bombDefuse(); }
+  try {
+    result = await playFrontRow(s);
+    if (result === "done") await frontRowReveal(s);
+  } catch (error) { frontRowReport("動画の準備に失敗", error); }
+  finally { bgmDuck(false); }
   if (result === "done") {
     await sleep(FRONT_ROW.endHold);   // 名前の出た終了画面を少し見せる
     await frontRowClose(1200);        // ゆっくり暗転

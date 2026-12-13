@@ -39,7 +39,10 @@ function soundInit() {
     SND.master.gain.value = .9;
     SND.music = SND.ctx.createGain();
     SND.reactionMusic = SND.ctx.createGain();
-    SND.music.connect(SND.reactionMusic).connect(SND.master);
+    SND.show2Analyser = SND.ctx.createAnalyser();
+    SND.show2Analyser.fftSize = 512;
+    SND.show2Bins = new Uint8Array(SND.show2Analyser.frequencyBinCount);
+    SND.music.connect(SND.show2Analyser).connect(SND.reactionMusic).connect(SND.master);
     // 大きな音が重なっても割れないように軽くコンプレッサーをかける
     const comp = SND.ctx.createDynamicsCompressor();
     comp.threshold.value = -14; comp.ratio.value = 4;
@@ -52,6 +55,7 @@ function soundInit() {
 
 // 最初のタップで鳴らせるようにする (ブラウザの決まり)
 function soundUnlock() {
+  if (typeof show2State !== "undefined" && show2State.paused) return;
   soundInit();
   if (SND.ctx && SND.ctx.state !== "running") return SND.ctx.resume().catch(() => {});
 }

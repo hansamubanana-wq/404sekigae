@@ -34,7 +34,7 @@ function bubble(text, local, ms = 1100) {
   el.style.left = `${Math.max(70, Math.min(innerWidth - 70, p.x))}px`;
   el.style.top = `${Math.max(70, p.y)}px`;
   document.body.appendChild(el);
-  setTimeout(() => el.remove(), ms / TIME_SCALE);
+  sleep(ms).then(() => el.remove());
 }
 
 const BANNER_SFX = { kickoff: "jingle_start", mode: "jingle_mode", speed: "jingle_speed", alert: "jingle_last" };

@@ -234,7 +234,7 @@ function showParallax(direction) {
 function buildFrontImpactRings() {
   const rig = new THREE.Group();
   const geometry = new THREE.RingGeometry(.94, 1, 64);
-  for (const color of [0xffd693, 0xfffaf0]) {
+  for (const color of [0xffcc72, 0xffe9b0]) {
     const ring = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
       color: hdr(color, 3.2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     }));
@@ -248,26 +248,21 @@ function buildFrontImpactRings() {
 
 async function frontRowLandingImpact(key, finalRound) {
   const rig = V.frontImpactRings;
-  const flash = document.getElementById("frontImpactFlash");
   const { x, z } = seatXZ(key);
   rig.position.set(x, 0, z);
   rig.visible = true;
-  flash.hidden = false;
   if (finalRound) bgm("finale");
-  sfx("boom", { rate: .46, vol: 1.45 });
-  sfx("slam", { rate: .62, vol: .7, delay: .065 });
-  shake(1.2);
+  sfx("magic", { vol: .7 });
   const point = plateLocal(key);
-  burst(point, [hdr(0xffca73, 3.3), hdr(0xfff5dc, 3.4)], 215, 5.4,
-    { life: 1.2, size: .08, grav: 1.2, up: .65, flat: true, even: true });
+  const gold = hdr(0xffca73, 2.2);
+  burst(point, [gold, hdr(0xffe9ac, 2.5)], 140, 4.1,
+    { life: 1.2, size: .065, grav: .8, up: .65, flat: true, even: true });
   try {
     await Promise.all([
       rippleFromSeat(key),
       camHome(1850),
-      tween(285, t => { flash.style.opacity = .66 * (1 - t) ** 2; }, ease.linear)
-        .then(() => { flash.hidden = true; }),
+      flashAt(point, gold, 3.2),
       tween(1530, t => {
-        shake(.58 * (1 - t) ** 2);
         rig.children.forEach((ring, i) => {
           const spread = clamp01((t - i * .065) / (1 - i * .065));
           ring.scale.setScalar(.24 + 14 * spread);
@@ -277,7 +272,6 @@ async function frontRowLandingImpact(key, finalRound) {
     ]);
   } finally {
     rig.visible = false;
-    flash.hidden = true;
   }
 }
 
@@ -320,6 +314,33 @@ function buildTeleportPillar() {
 function buildRiseBeam() { return beamMesh(0xfff2cc, 0); }
 
 const INTRO2 = {
+  async show2Chalk(list,cards,k) {
+    show2SetPhase("reveal","CHALK REVEAL");
+    const xs=cards.map(g=>g.position.x);
+    sfx("magic");
+    cards.forEach(g=>{g.visible=true;});
+    await tween(1550,t=>{cards.forEach((g,i)=>{g.position.set(xs[i],lerp(1.7,0,t),lerp(-4,0,t));g.rotation.z=(1-t)*(i%2?.14:-.14);g.scale.setScalar(k*lerp(.3,1,t));setGroupOpacity(g,Math.min(1,t*2));});},ease.inOut);
+  },
+  async show2Hologram(list,cards,k) {
+    show2SetPhase("reveal","HOLOGRAM");
+    sfx("phase");
+    cards.forEach(g=>{g.visible=true;});
+    await tween(1500,t=>{cards.forEach((g,i)=>{g.position.y=(1-t)*Math.sin(t*Math.PI*3+i)*.65;g.position.z=lerp(-4,0,t);g.rotation.y=(1-t)*(i%2?1:-1);g.scale.setScalar(k*lerp(.55,1,t));setGroupOpacity(g,Math.min(1,t*1.8));});},ease.inOut);
+  },
+  async show2Ribbon(list,cards,k) {
+    const xs=cards.map(g=>g.position.x);
+    show2SetPhase("reveal","LIGHT RIBBON");
+    cards.forEach(g=>{g.visible=true;});
+    sfx("whoosh");
+    await tween(1700,t=>{cards.forEach((g,i)=>{g.position.set(xs[i]+Math.sin(t*Math.PI*2+i)*(1-t)*2,Math.sin(t*Math.PI)*(i%2?-.8:.8),-3*(1-t));g.rotation.z=Math.sin(t*Math.PI*2)*.2*(1-t);g.scale.setScalar(k*lerp(.45,1,t));});},ease.inOut);
+  },
+  async show2Freeze(list,cards,k) {
+    show2SetPhase("reveal","TIME FREEZE");
+    cards.forEach(g=>{g.visible=true;});
+    await tween(1050,t=>{cards.forEach(g=>{g.position.z=-2*(1-t);g.scale.setScalar(k*lerp(.7,1,t));});},ease.out);
+    await sleep(350);
+  },
+
   // ジャイロリング: 傾いた輪が回り、奥から名前が現れる。
   async gyroscope(list, cards, k) {
     const rig = stageActor(showRingRig);
@@ -570,11 +591,11 @@ const INTRO2 = {
     const pool = studentsOriginal;
     cards.forEach(g => { g.visible = true; g.scale.setScalar(k); });
     const stopAt = cards.map((g, i) => 1500 + i * 700);
-    const t0 = performance.now();
+    const t0 = show2Now();
     const stopped = cards.map(() => false);
     await new Promise(res => {
       const step = () => {
-        const el = (performance.now() - t0) * TIME_SCALE;
+        const el = (show2Now() - t0) * TIME_SCALE;
         let all = true;
         cards.forEach((g, i) => {
           if (stopped[i]) return;
@@ -591,7 +612,7 @@ const INTRO2 = {
         });
         if (all) return res();
         const remain = Math.min(...stopAt.filter((s2, i) => !stopped[i])) - el;
-        setTimeout(step, Math.max(55, Math.min(260, 1800 / Math.max(1, remain / 20))) / TIME_SCALE);
+        show2Delay(Math.max(55, Math.min(260, 1800 / Math.max(1, remain / 20))) / TIME_SCALE).then(step);
       };
       step();
     });
@@ -622,8 +643,8 @@ const INTRO2 = {
     cards.forEach(g => { g.visible = true; g.scale.setScalar(k); });
     bubble("ザザッ…", v3(0, V.visH * .3, 0), 1300);
     const homes = cards.map(g => g.position.clone());
-    const end = performance.now() + 1400 / TIME_SCALE;
-    while (performance.now() < end) {
+    const end = show2Now() + 1400 / TIME_SCALE;
+    while (show2Now() < end) {
       cards.forEach((g, i) => {
         g.userData.setFace(pick(studentsOriginal));
         g.position.x = homes[i].x + rand(-.2, .2);
@@ -782,7 +803,6 @@ const TRAVEL2 = {
         }, approach),
       ]);
       g.rotation.set(0, 0, 0);
-      if (frontRowImpact) bombExplode();   // 名前カードが装置にぶつかった瞬間に爆発
       await landCard(g, s, key);
       if (frontRowImpact) {
         await frontRowLandingImpact(key, frontRowFinalRound);
@@ -1076,7 +1096,7 @@ const TRAVEL_NEEDS = { decoy: 1 };
 /* ---------------- 進行 ---------------- */
 let introDeck2 = null, travelDeck2 = null, lastI2 = null, lastT2 = null, pairCount = 0, pairTotal = 0;
 function resetPairDeck(total = 0) {
-  introDeck2 = new Deck(Object.keys(INTRO2));
+  introDeck2 = new Deck(Object.keys(INTRO2).filter(name => show2Config.newEffects || !name.startsWith('show2')));
   travelDeck2 = new Deck(Object.keys(TRAVEL2).filter(name => ENABLE_CAT || name !== "cats"));
   lastI2 = lastT2 = null;
   pairCount = 0;
@@ -1085,6 +1105,9 @@ function resetPairDeck(total = 0) {
 
 // force: { intro, travel } で演出を指定できる
 async function announcePair(list, force = {}) {
+  const previousPause = show2State.canPauseNow;
+  show2State.canPauseNow = true;
+  try {
   const pending = pendingExcept(list).length;
   const intro = force.intro || introDeck2.draw(x => x !== lastI2);
   const forcedTravel = ENABLE_CAT || force.travel !== "cats" ? force.travel : null;
@@ -1098,10 +1121,11 @@ async function announcePair(list, force = {}) {
     boostGroove(2100, .24);
     veil(true, 400);
     await INTRO2[intro](list, cards, k);
+    show2SetPhase('reveal','NOW REVEALING',list.map(x=>x.s.name));
     for (let i = 0; i < cards.length; i++) {
       burst(cards[i].position, hdr(HEX[list[i].s.gender], 1.8), 18, 1.05, { life: .8, size: .045, grav: -.2 });
     }
-    await sleep(force.hold ?? 1200);         // 名前を大きく見せておく
+    await sleep(force.hold ?? show2Config.holdMs);         // 名前を大きく見せておく
     veil(false, 500);
     await TRAVEL2[travel](list, cards, force);
   } finally {
@@ -1115,9 +1139,11 @@ async function announcePair(list, force = {}) {
     veil(false, 200);
   }
   pairCount += list.length;
+  show2React();
   await sleep(500);
   dolly(0, null, 600);
   await sleep(250);
+  } finally { show2State.canPauseNow = previousPause; }
 }
 
 // 動画の組には最前列中央と直後の最大2人を入れる。通常の組は2人ずつ。
