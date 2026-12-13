@@ -1378,12 +1378,12 @@ function frame(now) {
     V.camera.position.copy(V.homePos);
     V.camera.quaternion.copy(V.homeQuat);
   } else {
-    const sway = V.sway.set(Math.sin(t * .23) * .18, Math.sin(t * .31) * .1, 0).applyQuaternion(V.homeQuat);
+    // No ambient camera drift. Explicit camera positioning remains available.
     V.camera.position.copy(V.homePos).add(V.camOffset);
-    V.camera.position.addScaledVector(sway, 1 - groove.presence);
+    // Keep the user-adjusted view stable.
     V.camera.quaternion.copy(V.homeQuat);
   }
-  grooveCamera(V.camera, now);
+  // Ambient music-driven camera motion is intentionally disabled.
   if (!V.fixedView && V.shakeAmt > .002) {
     const k = V.shakeAmt;
     V.camera.position.add(V.shakeOffset.set((Math.random() - .5) * k, (Math.random() - .5) * k, (Math.random() - .5) * k * .5));
