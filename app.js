@@ -466,10 +466,12 @@ async function shuffleSeats(scope = null) {
     lastIntro = lastFly = null;
     if (!scope) { show2State.canPauseNow=true; try { await show2Opening(); } finally { show2State.canPauseNow=false; } }
     await show2Checkpoint();
+    if (!scope) crowdAudioMode('entrance');
     const mc = scope ? null : await playMcIntro(unlocked).catch(error => {
       console.warn("司会者の演出を開始できませんでした", error);
       return null;
     });
+    crowdAudioMode('normal');
     bgm("main");
     beginMcShow();
     await showStart(movable, mc ?? undefined);
@@ -485,7 +487,9 @@ async function shuffleSeats(scope = null) {
       await show2Checkpoint();
       if (R >= 6 && r === Math.floor(R / 2)) await cutHalfway(hidden.size);
       if (!frontAtEnd && R >= 4 && r === R - 2) await cutTension(hidden.size);
-      crowdReact('round', r); // same cue before every reveal, independent of the students
+      const specialRound = rounds[r].includes(FRONT_ROW.key);
+      if (specialRound) crowdAudioMode('silent');
+      else { crowdAudioMode('normal'); crowdReact('round', r); }
       const list = rounds[r].map(key => ({ s: seats[key], key }));
       if (r === 0 && mc?.quick) {
         mcTransitionSfx("hit", { vol: .32 });
@@ -494,7 +498,8 @@ async function shuffleSeats(scope = null) {
       if (list.some(x => x.key === FRONT_ROW.key)) {
         const finalRound = r === R - 1;
         if (finalRound && list.length >= 3) await cutTension(hidden.size);
-        await announceFrontRow(FRONT_ROW.key, list.filter(x => x.key !== FRONT_ROW.key), { finalRound });
+        try { await announceFrontRow(FRONT_ROW.key, list.filter(x => x.key !== FRONT_ROW.key), { finalRound }); }
+        finally { crowdAudioMode('normal'); }
       } else if (r === R - 1 && R >= 3) {
         letterbox(true);
         await banner(list.length > 1 ? "最後の2人…" : "最後の1人…", 1500, "alert");
@@ -506,7 +511,7 @@ async function shuffleSeats(scope = null) {
     }
     show2State.done = movable.length;
     await show2Checkpoint();
-    crowdReact('finale');
+    crowdAudioMode('finale');
     await showFinale();
     show2State.canPauseNow=true;
     try { await show2Complete(); } finally { show2State.canPauseNow=false; }

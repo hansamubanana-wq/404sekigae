@@ -103,3 +103,4 @@
 | `jingle_reveal` | `jingle_reveal.mp3` | 既存音源（`CREDITS.txt` 参照） | — |
 
 - crowd-cheer.mp3: Sonniss GDC 2026 / Sonik Sound Library - Spanish Crowds / CRWDCheer_Small Club, 50 People, Crowd, Spanish, Cheering and Applause-Surround_KSL_KS015.wav; 2.00-4.20 sec, stereo downmix, loudness normalization, fades.
+- crowd-loop.mp3: same licensed Sonniss recording, 3-23 sec plus 1 sec crossfade from 23-24 sec to 2-3 sec; 21 sec seamless loop, stereo, normalized to -15 LUFS.

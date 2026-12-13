@@ -465,6 +465,7 @@ async function announceFrontRow(key, others = [], { finalRound = true } = {}) {
     await dolly(0, null, 500);
   }
   await announcePair([{ s, key }], { intro: "pop", travel: "dive", frontRowImpact: true, frontRowFinalRound: finalRound });
+  crowdAudioMode('normal'); // special atmosphere ends after the central seat lands
   // 残りの2人は短い演出で一気に
   if (others.length) {
     await announcePair(others, { intro: "pop", travel: "arc", hold: 600 });

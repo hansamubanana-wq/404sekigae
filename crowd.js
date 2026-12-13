@@ -72,14 +72,32 @@ function crowdFrame(dt,t) {
   }
   q.arm.instanceMatrix.needsUpdate=q.stick.instanceMatrix.needsUpdate=q.stick.instanceColor.needsUpdate=true;
 }
-function crowdReset(){const q=V.crowd;if(!q)return;q.reacted.clear();q.accent=0;q.sound?.stop(.2);q.sound=null;}
+// One seamless crowd bed, using the audio clock for all transitions.
+const CROWD_VOLUME={entrance:1.05,normal:.48,round:.94,finale:1.08};
+function crowdGain(value,fade=.25,returnTo=null){
+  const q=V.crowd, sound=q?.sound, ctx=SND.ctx;
+  if(!sound||!ctx)return;
+  const g=sound.gain, now=ctx.currentTime, target=value*SFX_VOLUME;
+  if(typeof g.cancelAndHoldAtTime==='function')g.cancelAndHoldAtTime(now);
+  else{const current=g.value;g.cancelScheduledValues(now);g.setValueAtTime(current,now);}
+  g.linearRampToValueAtTime(target,now+fade);
+  if(returnTo!==null){g.setValueAtTime(target,now+fade+.40);g.linearRampToValueAtTime(returnTo*SFX_VOLUME,now+fade+1.55);}
+}
+function crowdReset(){const q=V.crowd;if(!q)return;q.reacted.clear();q.accent=0;q.audioMode='idle';q.sound?.stop(.22);q.sound=null;}
+function crowdAudioMode(mode){
+  const q=V.crowd;if(!q||!busy||replayScope)return;
+  if(!['entrance','normal','silent','finale'].includes(mode))return;
+  if(q.audioMode===mode&&q.sound)return;
+  q.audioMode=mode;
+  if(!q.sound&&mode!=='silent')q.sound=sfx('crowd_loop',{vol:0,loop:true});
+  if(mode==='silent'){q.accent=0;crowdGain(0,.12);return;}
+  if(mode==='entrance'||mode==='finale')q.accent=1;
+  crowdGain(CROWD_VOLUME[mode],mode==='entrance'?.28:.35);
+}
 function crowdReact(event,round){
-  const q=V.crowd;if(!q||!busy||replayScope||!['opening','round','finale'].includes(event))return;
-  if(event==='round'&&(!Number.isInteger(round)||round<0))return;
-  const key=event==='round'?`round:${round}`:event;
-  if(q.reacted.has(key))return;
-  q.reacted.add(key);q.accent=event==='round'?.25:1;
-  q.sound?.stop(.15);
-  const sound=sfx(event==='finale'?'applause':'crowd_cheer',{vol:event==='finale'?.22:event==='opening'?.26:.10});q.sound=sound;
-  if(sound)sleep(event==='finale'?2200:event==='opening'?1750:750).then(()=>{if(q.sound===sound){sound.stop(.35);q.sound=null;}});
+  const q=V.crowd;if(!q||!busy||replayScope||event!=='round'||!Number.isInteger(round)||round<0||q.audioMode==='silent')return;
+  const key=`round:${round}`;if(q.reacted.has(key))return;
+  q.reacted.add(key);q.accent=.65;
+  if(!q.sound)crowdAudioMode('normal');
+  crowdGain(CROWD_VOLUME.round,.12,CROWD_VOLUME.normal);
 }
