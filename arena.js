@@ -68,12 +68,30 @@ function buildArena(){
  // Pack body + head into one small mesh. Split spectators into bounded sectors:
  // Three.js frustum-culls whole off-camera sectors without changing the visible venue.
  const crowdRoot=new T.Group();crowdRoot.name='arena-spectators';group.add(crowdRoot);
- const bodyGeo=new T.CapsuleGeometry(.5,.5,1,5),headGeo=new T.SphereGeometry(.5,5,3);
- bodyGeo.scale(.35,.49,.30).translate(0,.20,0);headGeo.scale(.25,.26,.25).translate(0,.58,0);
- const pos=[];
- for(const g of [bodyGeo,headGeo]){const v=g.index?g.toNonIndexed():g;pos.push(...v.attributes.position.array);if(v!==g)v.dispose();g.dispose();}
- const silhouette=new T.BufferGeometry();silhouette.setAttribute('position',new T.Float32BufferAttribute(pos,3));silhouette.computeBoundingSphere();
- const bodyMat=new T.MeshBasicMaterial({color:0xffffff});
+ let silhouette,bodyMat;
+ if(MOBILE_GPU){
+  // Distant spectators remain full-density, but are four-triangle, alpha-tested impostors.
+  // Crossed silhouettes keep their shape during a camera sweep without a per-person update.
+  const canvas=document.createElement('canvas');canvas.width=64;canvas.height=96;
+  const c=canvas.getContext('2d'),g=c.createLinearGradient(8,0,54,0);
+  g.addColorStop(0,'#a7b3c5');g.addColorStop(.5,'#ffffff');g.addColorStop(1,'#a9b7c9');
+  c.fillStyle=g;c.beginPath();c.ellipse(32,20,12,15,0,0,Math.PI*2);c.fill();
+  c.beginPath();c.moveTo(23,37);c.quadraticCurveTo(8,39,7,59);c.lineTo(9,94);c.lineTo(55,94);c.lineTo(57,59);c.quadraticCurveTo(56,39,41,37);c.closePath();c.fill();
+  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=2;
+  const pos=[],uv=[];for(const [x,z] of [[.19,0],[0,.19]]){
+   pos.push(-x,0,-z,x,0,z,x,.73,z,-x,0,-z,x,.73,z,-x,.73,-z);
+   uv.push(0,0,1,0,1,1,0,0,1,1,0,1);
+  }
+  silhouette=new T.BufferGeometry();silhouette.setAttribute('position',new T.Float32BufferAttribute(pos,3));silhouette.setAttribute('uv',new T.Float32BufferAttribute(uv,2));silhouette.computeBoundingSphere();
+  bodyMat=new T.MeshBasicMaterial({color:0xffffff,map:tex,alphaTest:.42,side:T.DoubleSide});
+ }else{
+  const bodyGeo=new T.CapsuleGeometry(.5,.5,1,5),headGeo=new T.SphereGeometry(.5,5,3);
+  bodyGeo.scale(.35,.49,.30).translate(0,.20,0);headGeo.scale(.25,.26,.25).translate(0,.58,0);
+  const pos=[];
+  for(const g of [bodyGeo,headGeo]){const v=g.index?g.toNonIndexed():g;pos.push(...v.attributes.position.array);if(v!==g)v.dispose();g.dispose();}
+  silhouette=new T.BufferGeometry();silhouette.setAttribute('position',new T.Float32BufferAttribute(pos,3));silhouette.computeBoundingSphere();
+  bodyMat=new T.MeshBasicMaterial({color:0xffffff});
+ }
  const audienceMat=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false}),sectors=[];
  if(CROWD_ENABLED)for(let i=0;i<12;i++)for(let band=0;band<2;band++){
   const people=layout.people.filter(p=>p.sector===i&&p.band===band);
@@ -182,7 +200,7 @@ function arenaMcPrepare(host){
  host.actor.traverse(o=>{if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);});
  for(const m of materials){m.clippingPlanes=[clip];m.needsUpdate=true;}
  V.renderer.localClippingEnabled=true;
- const rt=new T.WebGLRenderTarget(QUALITY==='low'?640:960,QUALITY==='low'?184:276,{depthBuffer:true});
+ const rt=new T.WebGLRenderTarget(MOBILE_GPU||QUALITY==='low'?640:960,MOBILE_GPU||QUALITY==='low'?184:276,{depthBuffer:true});
  const camera=new T.PerspectiveCamera(29,rt.width/rt.height,.1,30);camera.layers.set(2);
  a.mcFeed={rt,camera,last:-Infinity,active:false,frames:0};
 }
@@ -196,7 +214,7 @@ function arenaMcScreen(host,active){
  const a=V.arena,f=a?.mcFeed;if(!f)return;
  if(!active){if(f.active){f.active=false;a.screen.material.map=a.tex;a.screen.material.needsUpdate=true;}return;}
  if(!f.active){f.active=true;f.last=-Infinity;a.screen.material.map=f.rt.texture;a.screen.material.needsUpdate=true;}
- const now=performance.now();if(now-f.last<1000/(QUALITY==='low'?12:15))return;f.last=now;
+ const now=performance.now();if(now-f.last<1000/(MOBILE_GPU||QUALITY==='low'?12:15))return;f.last=now;
  const camera=f.camera,p=host.actor.position;
  camera.position.set(p.x+.10,1.15,p.z+3.8);camera.lookAt(p.x,Math.max(.85,p.y+1.08),p.z);
  const renderer=V.renderer,prior=renderer.getRenderTarget(),bg=V.scene.background;

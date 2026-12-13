@@ -28,10 +28,11 @@ const PITCH = 42;                     // カメラの見下ろし角
 const renderOptions = new URLSearchParams(location.search);
 const QUALITY = renderOptions.get("q") === "low" ? "low" : "high";
 const TARGET_FPS = renderOptions.get("fps") === "30" ? 30 : 60;
-const MAX_DRAW_PIXELS = 4200000;
+const MOBILE_GPU=RenderBudget.tablet(navigator.userAgent,navigator.platform,navigator.maxTouchPoints);
+const renderBudget=RenderBudget.state();
 
 function displayPixelRatio(w, h) {
-  return Math.min(devicePixelRatio || 1, QUALITY === "low" ? 1 : 2, Math.sqrt(MAX_DRAW_PIXELS / (w * h)));
+  return RenderBudget.ratio(w,h,devicePixelRatio,MOBILE_GPU,QUALITY==="low",renderBudget.level);
 }
 
 // 文字生成とGPU転送を分け、重い準備の間にも読み込み画面を描けるようにする。
@@ -326,14 +327,18 @@ void main(){
 const FLOOR_FRAG = GLSL_NOISE + `
 uniform float uTime, uDim; uniform vec3 uTint;
 uniform vec3 uSpot[4]; uniform vec3 uSpotCol[4]; uniform vec4 uFocus; uniform vec3 uFocusCol;
-uniform sampler2D uDeskShadows; uniform vec2 uDeskShadowScale;
+uniform sampler2D uDeskShadows; uniform vec2 uDeskShadowScale; uniform sampler2D uFloorNoise;
 uniform float uSideLightX;
 uniform float uBeat, uBeatAmt, uHazeZ; uniform vec3 uWaveCol;
 varying vec3 vW;
 void main(){
   vec2 p = vW.xz;
   vec3 col = vec3(.012,.015,.042);
+  #ifdef MOBILE_FLOOR
+  float n = texture2D(uFloorNoise,p*.025+vec2(uTime*.002,0.)).r;
+#else
   float n = fbm(vec3(p*.16, uTime*.03));
+#endif
   col += vec3(.05,.02,.10) * smoothstep(.40,.85,n);
   float shadow = texture2D(uDeskShadows, p * uDeskShadowScale + .5).r;
   // 光る格子: 机の間隔に合わせた細い線。拍ごとに手前から奥へ光の波が流れる
@@ -510,7 +515,7 @@ async function initWorld(beforeNames) {
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
-  V.maxAniso = renderer.capabilities.getMaxAnisotropy();
+  V.maxAniso = Math.min(MOBILE_GPU?4:8,renderer.capabilities.getMaxAnisotropy());
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x02030a);
@@ -550,8 +555,8 @@ async function initWorld(beforeNames) {
     composer.addPass(pass);
     return pass;
   };
-  V.bloom = bloom(QUALITY === "low" ? 3 : 2);
-  V.lightBloom = QUALITY === "low" ? null : bloom(3);
+  V.bloom = bloom(MOBILE_GPU?4:QUALITY === "low" ? 3 : 2);
+  V.lightBloom = MOBILE_GPU||QUALITY === "low" ? null : bloom(3);
   if (V.lightBloom) V.lightBloom.enabled = false;
   // r180 のブルームを出力パスで加算し、HDR の全画面バッファへの書き戻しを省く。
   const output = new op.OutputPass();
@@ -690,6 +695,16 @@ function bakeWall(renderer) {
 }
 
 /* ---------------- 教室 ---------------- */
+function floorNoiseTexture(){
+ const size=128,data=new Uint8Array(size*size*4);
+ const grids=[4,8,16].map(n=>({n,values:Array.from({length:n*n},(_,i)=>{const x=Math.sin((i+1)*127.1+n*311.7)*43758.5453;return x-Math.floor(x);})}));
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  let v=0,weight=.57;
+  for(const {n,values} of grids){const u=x*n/size,w=y*n/size,a=Math.floor(u),b=Math.floor(w),f=u-a,g=w-b,fx=f*f*(3-2*f),fy=g*g*(3-2*g);const get=(i,j)=>values[(j%n)*n+i%n];v+=weight*lerp(lerp(get(a,b),get(a+1,b),fx),lerp(get(a,b+1),get(a+1,b+1),fx),fy);weight*=.5;}
+  const k=(y*size+x)*4;data[k]=data[k+1]=data[k+2]=Math.round(v*255);data[k+3]=255;
+ }
+ const tex=new THREE.DataTexture(data,size,size);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.minFilter=tex.magFilter=THREE.LinearFilter;tex.needsUpdate=true;return tex;
+}
 function buildRoom() {
   const shadows = bakeDeskShadows();
   const floor = new THREE.Mesh(
@@ -698,6 +713,7 @@ function buildRoom() {
       depthWrite: false,   // 床の下に置いた映り込み (名札の鏡像) が見えるように
       vertexShader: WORLD_VERT,
       fragmentShader: FLOOR_FRAG,
+      defines: MOBILE_GPU?{MOBILE_FLOOR:1}:{},
       uniforms: {
         ...V.uniforms,
         uSpot: { value: [v3(), v3(), v3(), v3()] },
@@ -705,6 +721,7 @@ function buildRoom() {
         uFocus: { value: new THREE.Vector4(0, 0, 0, 0) },
         uFocusCol: { value: v3(1, .8, .4) },
         uDeskShadows: { value: shadows.texture },
+        uFloorNoise: {value:MOBILE_GPU?floorNoiseTexture():null},
         uDeskShadowScale: { value: shadows.scale },
         uSideLightX: { value: cols * SX / 2 + .28 },
         uBeat: { value: 0 },
@@ -811,8 +828,8 @@ function buildSpots() {
 
 function buildDesks() {
   V.seat = {};
-  const pedGeo = new V.RoundedBox(1.2, .4, .62, 3, .06);
-  const topGeo = new V.RoundedBox(1.5, .07, .86, 3, .03);
+  const pedGeo = new V.RoundedBox(1.2, .4, .62, MOBILE_GPU?1:3, .06);
+  const topGeo = new V.RoundedBox(1.5, .07, .86, MOBILE_GPU?1:3, .03);
   const stripGeo = new THREE.BoxGeometry(1.32, .03, .72);
   const plateGeo = new THREE.PlaneGeometry(FACE_W, FACE_H);
   const pedMat = new THREE.MeshStandardMaterial({ color: 0x10152e, metalness: .55, roughness: .35 });
@@ -900,6 +917,7 @@ function updateMirrors() {
   if (!V.mirrors) return;
   const F = MIRROR_FLIP.m ||= new THREE.Matrix4().makeScale(1, -1, 1);
   for (const { src, dst } of V.mirrors) {
+    if(MOBILE_GPU&&renderBudget.level>=2&&src.material.isShaderMaterial){dst.visible=false;continue;}
     src.updateWorldMatrix(true, false);
     let vis = src.visible;
     for (let q = src.parent; vis && q; q = q.parent) vis = q.visible;
@@ -1080,7 +1098,7 @@ function setHero(s, label) {
 
 /* ---------------- 粒子 ---------------- */
 function buildParticles() {
-  const N = QUALITY === "low" ? 9000 : 20000;
+  const N = MOBILE_GPU?10000:QUALITY === "low" ? 9000 : 20000;
   const g = new THREE.BufferGeometry();
   const rnd = new Float32Array(N * 4);
   for (let i = 0; i < rnd.length; i++) rnd[i] = Math.random();
@@ -1169,7 +1187,7 @@ function buildSparks() {
 
 // at: ステージ座標。color: THREE.Color (明るさ 1 以上で光る)
 function burst(at, color, n = 120, speed = 3, o = {}) {
-  if (V.reducedEffects) n = Math.ceil(n * .82);
+  if (MOBILE_GPU || V.reducedEffects) n = Math.ceil(n * (renderBudget.level>=2?.64:.82));
   V.sparks.active = true;
   const S = V.sparks, pos = S.geo.attributes.position.array, col = S.geo.attributes.aColor.array;
   S.pts.visible = true;
@@ -1338,33 +1356,29 @@ function setReducedEffects(reduced) {
   geo.setDrawRange(0, reduced ? N * .85 : N);
 }
 
-const renderPace = { duration: 0, frames: 0, late: 0, slow: 0, steady: 0 };
-function tuneEffects(gap, interval) {
-  if (!V.lightBloom || document.hidden || gap <= 0 || gap > 500) return;
-  renderPace.duration += gap;
-  renderPace.frames++;
-  if (gap > interval * 1.45) renderPace.late++;
-  if (renderPace.duration < 1400) return;
-  const lateRatio = renderPace.late / renderPace.frames;
-  renderPace.slow = lateRatio > .22 && busy ? renderPace.slow + 1 : 0;
-  renderPace.steady = lateRatio < .07 ? renderPace.steady + 1 : 0;
-  renderPace.duration = renderPace.frames = renderPace.late = 0;
-  if (renderPace.slow >= 2) setReducedEffects(true);
-  if (renderPace.steady >= 4) setReducedEffects(false);
+function tuneEffects(gap,interval,now){
+ if(document.hidden||V.renderHold)return;
+ if(!RenderBudget.sample(renderBudget,gap,interval,now))return;
+ const ratio=displayPixelRatio(innerWidth,innerHeight);
+ if(Math.abs(ratio-V.pixelRatio)>.049){
+  V.pixelRatio=ratio;V.renderer.setPixelRatio(ratio);V.composer.setPixelRatio(ratio);
+  V.particles.u.uPix.value=innerHeight*ratio/2;
+ }
+ setReducedEffects(renderBudget.level>=1);
+ if(MOBILE_GPU){V.reducedEffects=renderBudget.level>=2;V.particles.geo.setDrawRange(0,Math.floor(V.particles.N*(renderBudget.level>=2?.72:1)));}
 }
-
 function frame(now) {
   if (show2State.paused) { V.lastFrameAt = now; V.nextFrameAt = now; return; }
   const interval = 1000 / TARGET_FPS;
   const next = V.nextFrameAt ?? now;
-  if (now + 2 < next) return;
-  V.nextFrameAt = now - next > interval / 2 ? now + interval : next + interval;
+  if (now + 2.5 < next) return;
+  V.nextFrameAt = now - next > interval ? now + interval : next + interval;
   const elapsed = now - (V.lastFrameAt ?? now);
   const dt = Math.min(elapsed / 1000, .05) * TIME_SCALE;
   V.lastFrameAt = now;
   for (const step of activeTweens) step(now);
   if (V.renderHold) return;   // 動画の再生中は3Dの描画を止める
-  tuneEffects(elapsed, interval);
+  tuneEffects(elapsed, interval, now);
   V.time = (V.time || 0) + dt;
   const t = V.time;
   V.uniforms.uTime.value = t;
