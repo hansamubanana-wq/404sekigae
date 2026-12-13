@@ -27,7 +27,7 @@ function crowdMood(phase,track) {
 }
 function buildCrowd() {
   if(!CROWD_ENABLED)return;
-  const low=QUALITY==='low', people=crowdPositions(cols,rows,SX,SZ,PODIUM_Z,low);
+  const low=QUALITY==='low', people=ARENA_MODE?arenaCrowdPositions(low):crowdPositions(cols,rows,SX,SZ,PODIUM_Z,low);
   const T=THREE, group=new T.Group(); group.name='anonymous-crowd'; V.scene.add(group);
   const bodyMat=new T.MeshBasicMaterial({color:0xffffff}), stickMat=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false});
   const make=(geometry,material,dynamic=false)=>{const m=new T.InstancedMesh(geometry,material,people.length);if(dynamic)m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.frustumCulled=false;group.add(m);return m;};

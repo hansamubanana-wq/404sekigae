@@ -107,7 +107,7 @@
   <button type="button" data-delta="0.02" aria-label="拍を0.02秒遅らせる">+0.02</button>
 </div>
 <div id="show2Title" hidden><strong>404</strong><span>SEAT SHUFFLE</span></div>
-<div id="show2Tools"><button id="show2Control" type="button">上映モード</button><button id="show2Edit" type="button">演出エディタ</button><button type="button" onclick="if(!busy)location.href='director.html'">音ハメ制作</button></div>
+<div id="show2Tools"><button type="button" id="arenaToggle" onclick="if(!busy){const u=new URL(location.href);if(u.searchParams.get('venue')==='arena')u.searchParams.delete('venue');else u.searchParams.set('venue','arena');location.href=u.href}">会場切替</button><button id="show2Control" type="button">上映モード</button><button id="show2Edit" type="button">演出エディタ</button><button type="button" onclick="if(!busy)location.href='director.html'">音ハメ制作</button></div>
 <dialog id="show2Editor"><h2>404 演出エディタ</h2><p>本番と同じ3D空間でオープニングをプレビューできます。</p>
 <form id="show2Form">
 <fieldset><legend>演出の有効化</legend><label>オープニング<input name="opening" type="checkbox"></label><label>黒板ビジョン<input name="board" type="checkbox"></label><label>音楽連動照明<input name="lights" type="checkbox"></label><label>シネマカメラ<input name="camera" type="checkbox"></label><label>状況別MC<input name="mc" type="checkbox"></label><label>新規ランダム演出<input name="newEffects" type="checkbox"></label><label>追加フィナーレ<input name="finale" type="checkbox"></label></fieldset>
@@ -131,7 +131,7 @@
 <script src="pair.js"></script>
 <script src="show.js"></script>
 <script src="show2.js"></script>
-<script src="crowd.js"></script>
+<script src="arena.js"></script><script src="crowd.js"></script>
 <script src="director-main-plan.js"></script>
 <script src="director-tension-plan.js"></script><script src="director-finale-plan.js"></script>
 <script src="director-kinetic.js"></script><script src="director-effects.js"></script><script src="director-preview.js"></script><script src="director-accent-map.js"></script><script src="director-live.js"></script>
