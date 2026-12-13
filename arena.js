@@ -85,7 +85,7 @@ function buildArena(){
  }
  const canvas=document.createElement('canvas');canvas.width=1536;canvas.height=448;const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=Math.min(4,V.maxAniso||1);
  const screen=new T.Mesh(new T.PlaneGeometry(16.1,4.6),new T.MeshBasicMaterial({map:tex,toneMapped:false}));screen.position.set(0,6.5,-11.98);group.add(screen);
- V.arena={group,crowdRoot,sectors,frustum:new T.Frustum(),viewProjection:new T.Matrix4(),canvas,tex,railMat,lampMat,audienceMat,last:'',clock:0,wide:false,people:layout.people.length,tiers:layout.tiers};
+ V.arena={group,screen,crowdRoot,sectors,frustum:new T.Frustum(),viewProjection:new T.Matrix4(),canvas,tex,railMat,lampMat,audienceMat,last:'',clock:0,wide:false,people:layout.people.length,tiers:layout.tiers};
  addFrameHook(dt=>arenaFrame(dt));
 }
 function arenaSetWide(wide){
@@ -168,3 +168,38 @@ async function arenaTour(){
  finally{V.arena.tour=false;setBusy(false);}
 }
 addEventListener("DOMContentLoaded",()=>{const b=document.getElementById("arenaTourBtn");if(b)b.hidden=!ARENA_MODE;});
+function arenaMcPrepare(host){
+ const a=V.arena;if(!a||a.mcLift)return;
+ const T=THREE,p=host.path.getPointAt(0);
+ const lift=new T.Group();lift.name='mc-stage-lift';lift.position.set(p.x,0,p.z);V.scene.add(lift);
+ const rim=new T.Mesh(new T.CylinderGeometry(.96,.96,.075,48),new T.MeshStandardMaterial({color:0x101827,metalness:.62,roughness:.4}));rim.position.y=.004;lift.add(rim);
+ const platform=new T.Mesh(new T.CylinderGeometry(.77,.77,.045,48),new T.MeshStandardMaterial({color:0x303f58,metalness:.55,roughness:.42}));platform.position.y=.049;lift.add(platform);
+ const ring=new T.Mesh(new T.RingGeometry(.80,.87,48),new T.MeshBasicMaterial({color:0x88c7ff,side:T.DoubleSide,toneMapped:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.052;lift.add(ring);
+ a.mcLift={lift,platform,ring,active:false};
+ // MC layer is only drawn by the small screen camera. The main camera retains layer 0.
+ host.actor.traverse(o=>o.layers.enable(2));V.scene.traverse(o=>{if(o.isLight)o.layers.enable(2);});
+ const clip=new T.Plane(new T.Vector3(0,1,0),-.045),materials=new Set();
+ host.actor.traverse(o=>{if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);});
+ for(const m of materials){m.clippingPlanes=[clip];m.needsUpdate=true;}
+ V.renderer.localClippingEnabled=true;
+ const rt=new T.WebGLRenderTarget(QUALITY==='low'?640:960,QUALITY==='low'?184:276,{depthBuffer:true});
+ const camera=new T.PerspectiveCamera(29,rt.width/rt.height,.1,30);camera.layers.set(2);
+ a.mcFeed={rt,camera,last:-Infinity,active:false,frames:0};
+}
+function arenaMcLift(host,p,active=true){
+ const a=V.arena;if(!a?.mcLift)return;
+ a.mcLift.active=active;
+ a.mcLift.platform.position.y=.049-1.9*(1-p);
+ a.mcLift.ring.material.color.setHex(active?0x9bd8ff:0x406a99).multiplyScalar(active?1.35:1);
+}
+function arenaMcScreen(host,active){
+ const a=V.arena,f=a?.mcFeed;if(!f)return;
+ if(!active){if(f.active){f.active=false;a.screen.material.map=a.tex;a.screen.material.needsUpdate=true;}return;}
+ if(!f.active){f.active=true;f.last=-Infinity;a.screen.material.map=f.rt.texture;a.screen.material.needsUpdate=true;}
+ const now=performance.now();if(now-f.last<1000/(QUALITY==='low'?12:15))return;f.last=now;
+ const camera=f.camera,p=host.actor.position;
+ camera.position.set(p.x+.10,1.15,p.z+3.8);camera.lookAt(p.x,Math.max(.85,p.y+1.08),p.z);
+ const renderer=V.renderer,prior=renderer.getRenderTarget(),bg=V.scene.background;
+ try{V.scene.background=a.mcFeed.background||(a.mcFeed.background=new THREE.Color(0x101b31));renderer.setRenderTarget(f.rt);renderer.clear();renderer.render(V.scene,camera);f.frames++;}
+ finally{renderer.setRenderTarget(prior);V.scene.background=bg;}
+}

@@ -36,13 +36,25 @@ const DirectorTiming=(()=>{
   }
   return best;
  }
+ // Never sacrifice the start or end of a complete motion to hit an earlier beat.
+ function protectedTarget(ms,elapsed,loop,map,major=false,anchors=[]){
+  if(!map||!Number.isFinite(elapsed)||elapsed<0||!Number.isFinite(loop)||loop<=0||ms<=0)return null;
+  const natural=ms/1000,beat=60/map.bpm,min=elapsed+natural*(major?1:.95),ideal=elapsed+natural,max=ideal+(major?1.18:beat*.62);
+  let best=null,score=Infinity;
+  for(let cycle=Math.max(0,Math.floor(min/loop));cycle<=Math.floor(max/loop);cycle++)for(const [t,strength,index,strong] of map.hits){
+   const hit=cycle*loop+t;if(t>=loop||hit<min||hit>max||major&&index%2||!major&&natural>=.7&&index%2)continue;
+   const cost=hit-ideal-(major&&strong?.72:0)-Math.min(strength,2)*.035-(anchors.some(x=>Math.abs(x-t)<.065)?.08:0);
+   if(cost<score){score=cost;best=hit;}
+  }
+  return best;
+ }
  function duration(ms,elapsed,loop,beat,phase,anchors=[],scale=1){const hit=target(ms,elapsed,loop,beat,phase,anchors,scale);return hit===null?ms:(hit-elapsed)*1000*scale;} function rounds(order,front){
   if(order.includes(front))return null;const out=[],cut=Math.max(0,order.length-3);
   for(let i=0;i<cut;i+=2)out.push(order.slice(i,Math.min(cut,i+2)));
   for(let i=cut;i<order.length;i+=2)out.push(order.slice(i,Math.min(order.length,i+2)));
   return out;
  }
- return {target,accentTarget,duration,rounds};
+ return {target,accentTarget,protectedTarget,duration,rounds};
 })();
 if(typeof module!=='undefined')module.exports=DirectorTiming;
 let directorBeatEnabled=false;
@@ -52,11 +64,11 @@ function directorCurrentMusic(){
  const plan=({main:DirectorMainPlan,tension:DirectorTensionPlan,finale:DirectorFinalePlan})[track.name];
  return {track,ctx,elapsed,loop:track.src.buffer.duration,beat:grid.beat,phase:plan?.phase??grid.first,anchors:plan?.time||[],accentMap:DirectorAccentMap[track.name]};
 }
-function directorBeatDuration(ms){if(!directorBeatEnabled)return ms;const m=directorCurrentMusic();if(!m)return ms;const hit=DirectorTiming.accentTarget(ms/TIME_SCALE,m.elapsed,m.loop,m.accentMap,false,m.anchors);return hit===null?DirectorTiming.duration(ms,m.elapsed,m.loop,m.beat,m.phase,m.anchors,TIME_SCALE):(hit-m.elapsed)*1000*TIME_SCALE;}
+function directorBeatDuration(ms){if(!directorBeatEnabled)return ms;const m=directorCurrentMusic();if(!m)return ms;const hit=DirectorTiming.protectedTarget(ms/TIME_SCALE,m.elapsed,m.loop,m.accentMap,false,m.anchors);return hit===null?ms:(hit-m.elapsed)*1000*TIME_SCALE;}
 function directorBeatTween(ms,fn,e=ease.inOut){
  const m=directorBeatEnabled&&TIME_SCALE===1?directorCurrentMusic():null;
  if(!m)return tween(ms,fn,e);
- const target=DirectorTiming.accentTarget(ms,m.elapsed,m.loop,m.accentMap,false,m.anchors)??DirectorTiming.target(ms,m.elapsed,m.loop,m.beat,m.phase,m.anchors);
+ const target=DirectorTiming.protectedTarget(ms,m.elapsed,m.loop,m.accentMap,false,m.anchors);
  if(target===null)return tween(ms,fn,e);
  return directorAudioMotion(m,target,fn,e);
 }
@@ -77,15 +89,16 @@ function directorAudioMotion(m,target,fn,e=ease.linear){
   try{fn(e(0));activeTweens.add(step);}catch(err){reject(err);}
  });
 }
+let directorLiveFx=null;
 const DIRECTOR_INTRO_STYLES=['hologram','ribbon','rise','orbit','prism','comet','iris','split'];
 async function directorChoreographedIntro(style,list,cards,k,holdMs){
  const m=directorCurrentMusic();
  if(!m||TIME_SCALE!==1){await INTRO2[({hologram:'show2Hologram',ribbon:'show2Ribbon',rise:'crystalRise',orbit:'gyroscope',prism:'particles',comet:'meteor',iris:'depthGates',split:'shell'})[style]](list,cards,k);show2SetPhase("reveal","NOW REVEALING",list.map(x=>x.s.name));await sleep(holdMs);return;}
  // Reuse V7's actual card animation and graphics, only retime its local reveal to this round.
  const natural=style==='comet'||style==='ribbon'?1600:1900;
- const target=DirectorTiming.accentTarget(natural,m.elapsed,m.loop,m.accentMap,true,m.anchors)??DirectorTiming.target(natural,m.elapsed,m.loop,m.beat,m.phase,m.anchors)??m.elapsed+natural/1000;
- const reveal=target-m.elapsed,hold=Math.max(.5,holdMs/1000),r={style,entrance:0,reveal,land:reveal+hold*3+2,introOnly:true,accentLock:true},plan={bpm:60/m.beat};
- const fx=DirectorEffects.create(),theme=DirectorEffects.styles[style],keys=list.map(x=>x.key);
+ const target=DirectorTiming.protectedTarget(natural,m.elapsed,m.loop,m.accentMap,true,m.anchors)??m.elapsed+natural/1000;
+ const reveal=target-m.elapsed,hold=Math.max(.9,holdMs/1000),r={style,entrance:0,reveal,land:reveal+hold*3+2,introOnly:true},plan={bpm:60/m.beat};
+ const fx=directorLiveFx||(directorLiveFx=DirectorEffects.create()),theme=DirectorEffects.styles[style],keys=list.map(x=>x.key);
  const fixed=V.fixedView,rig=V.camRig;
  const handles=[];let hit=false;
  try{
@@ -102,14 +115,26 @@ async function directorChoreographedIntro(style,list,cards,k,holdMs){
     for(const g of cards)burst(g.position,[hdr(theme.color,2.5),hdr(theme.accent,2)],QUALITY==='low'||V.reducedEffects?70:125,3.2,{life:1.05,size:.09,grav:.25,flat:true,up:.2});
    }
    // The original hold continues while the impact's light fades, never an empty wait.
-   if(t>=reveal){const fade=Math.max(0,Math.min(1,(reveal+hold-t)/Math.min(.25,hold)));fx.kinetic.material.uniforms.uFade.value*=fade;}
+   if(t>=reveal){const fade=Math.max(0,Math.min(1,(reveal+hold-t)/Math.min(.25,hold)));fx.kinetic.material.uniforms.uFade.value*=fade;fx.group.traverse(o=>{if(o.material){o.material.opacity*=fade;if(o.material.uniforms?.uOpacity)o.material.uniforms.uOpacity.value*=fade;}});}
   });
  }finally{
   if(!hit)for(const h of handles)h.stop(.05);
-  DirectorEffects.dispose(fx);
+  DirectorEffects.hide(fx);
   cards.forEach((g,i)=>{DirectorEffects.releaseCard(g);g.children[2].visible=true;g.children[3].visible=true;g.visible=true;g.position.set(pairLayout(cards.length).xs[i],0,0);g.rotation.set(0,0,0);g.scale.setScalar(k);setGroupOpacity(g,1);});
   V.fixedView=fixed;V.camRig=rig;V.shakeAmt=0;
  }
 }
 function directorBeatPhase(){const m=directorCurrentMusic();if(!m)return 0;return (((m.elapsed%m.loop-m.phase)/m.beat)%1+1)%1;}
 async function directorWaitBeat(){if(!directorBeatEnabled)return;const m=directorCurrentMusic();if(!m)return;const t=m.elapsed%m.loop;let next=m.phase+Math.ceil((t+.025-m.phase)/m.beat)*m.beat;if(next>=m.loop)next=m.loop+m.phase;await sleep(Math.max(0,next-t)*1000*TIME_SCALE);}
+async function warmUpDirectorLive(){
+ const fx=directorLiveFx||(directorLiveFx=DirectorEffects.create()),keys=realSeatPositions.slice(0,2),{k}=pairLayout(keys.length);
+ const cards=keys.map(key=>pairCard(seats[key],"",k));
+ try{
+  // Compile and draw all visible effect families before the audio clock starts.
+  for(const style of DIRECTOR_INTRO_STYLES){
+   const r={style,entrance:0,reveal:1.9,land:5,introOnly:true},plan={bpm:110};
+   for(const t of [1.45,2.03]){DirectorEffects.drawRound(fx,r,t,cards,keys,plan);await V.renderer.compileAsync(V.scene,V.camera);V.composer.render();}
+  }
+  V.renderer.getContext().finish();
+ }finally{DirectorEffects.hide(fx);cards.forEach(g=>{DirectorEffects.releaseCard(g);dropCard(g);});}
+}

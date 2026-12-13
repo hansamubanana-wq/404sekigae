@@ -1154,7 +1154,7 @@ async function announcePair(list, force = {}) {
   }
   pairCount += list.length;
   show2React();
-  const settleRound=async()=>{await sleep(500);dolly(0,null,600);await sleep(250);};
+  const settleRound=async()=>{await Promise.all([sleep(750),dolly(0,null,600)]);};
   if(V.arena&&hidden.size>3&&(pairCount===8||pairCount===24))await arenaDuring(settleRound,["crowd"],false,4200);
   else await settleRound();
   } finally { show2State.canPauseNow = previousPause; }

@@ -28,3 +28,12 @@ for(const [name,p] of [['main',m],['tension',t],['finale',f]]){
 }
 assert.equal(majorMiss,0);
 console.log('Measured accent timing: all',majorCount,'major-reveal targets use metrical accents; no distant wait.');
+let protectedCount=0;
+for(const map of Object.values(A))for(let el=0;el<map.duration*2;el+=.073)for(const ms of [320,650,1600,1900]){
+ const major=ms>=1600,hit=D.protectedTarget(ms,el,map.duration,map,major,[]);
+ if(hit===null)continue;
+ assert.ok(hit-el>=ms/1000*(major?1:.95)-1e-8);
+ assert.ok(hit-el<=ms/1000+(major?1.18:60/map.bpm*.62)+1e-8);
+ assert.ok(map.hits.some(h=>Math.abs(h[0]-hit%map.duration)<1e-7));protectedCount++;
+}
+assert.ok(protectedCount>10000);console.log('Protected motion: no early major reveal, bounded minor retiming PASS',protectedCount);

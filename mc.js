@@ -11,6 +11,7 @@ const MC_SUBTITLE_OUT = 13.28;
 const MC_RISE_AT = 12.68;
 const MC_END = 13.34;
 const MC_WALK_END = 4.14;
+const MC_ARENA_LEAD = 4.6;
 const USE_KENNEY_MC = false;
 const MC_STEP_INTERVAL = .65;
 const MC_SOLE_AT = .052;
@@ -124,6 +125,7 @@ async function loadMcHost() {
     v3(-1.18, 0, PODIUM_Z - 1.20),
     v3(-.14, 0, PODIUM_Z - 1.20),
   ]);
+  if (ARENA_MODE) host.path = new THREE.CatmullRomCurve3([v3(0,0,PODIUM_Z-3.05),v3(-.10,0,PODIUM_Z-2.48),v3(-.14,0,PODIUM_Z-1.72),v3(-.14,0,PODIUM_Z-1.20)]);
   if (host.mixer) {
     prepareMcSuitWalk(host);
     moveMcSuit(host, MC_WALK_END);
@@ -325,8 +327,10 @@ async function warmUpMc(host) {
   const visibility = expressions.map(mesh => mesh.visible);
   for (const mesh of expressions) mesh.visible = true;
   V.scene.add(host.actor);
+  if(V.arena)arenaMcPrepare(host);
   try {
     await V.renderer.compileAsync(V.scene, V.camera);
+    if(V.arena){arenaMcScreen(host,true);arenaMcScreen(host,false);}
     V.composer.render();
     V.renderer.getContext().finish();
     mcHost = host;
@@ -405,7 +409,8 @@ async function playMcIntro(unlocked) {
   const musicCallAt = MC_THANKS_AT + (thanks ? thanks.duration + .99 : 0);
   const musicStartAt = musicCallAt + MC_MUSIC_START_OFFSET;
   const callEnd = musicCallAt + (host.musicCall?.duration ?? 0);
-  const start = ctx.currentTime + .035;
+  const entranceLead=V.arena?MC_ARENA_LEAD:0;
+  const start = ctx.currentTime + .035 + entranceLead;
   const musicTrack = withMusicCall ? await cueMcBgm(start + musicStartAt) : null;
   const musicShift = musicTrack ? Math.max(0, musicTrack.playbackStart - start - musicStartAt) : 0;
   const middleAt = musicStartAt + musicShift + MC_NEXT_LINE_AT - (MC_LINES[1].at - MC_DIALOGUE_RESUME);
@@ -450,6 +455,7 @@ async function playMcIntro(unlocked) {
   const defaultRotation = V.homeQuat.clone();
   const rig = { camera, defaultPos, defaultRotation, from: camera.position.clone(), fromRotation: camera.quaternion.clone(), aim: v3() };
   const heading = v3();
+  const entryPose=V.arena?camPoseLook(v3(0,6.9,PODIUM_Z+16.4*Math.max(1,1.33/V.camera.aspect)),v3(0,4.1,PODIUM_Z-3.0)):null;
   const light = V.spotFocusAt.clone();
   const focus = V.spotFocus;
   const spotPower = V.spotPower;
@@ -463,6 +469,26 @@ async function playMcIntro(unlocked) {
   const onHidden = () => { if (document.hidden) finish(); };
   const onAudioState = () => { if (ctx.state !== "running") finish(); };
   let completed = false;
+
+  function updateArenaEntrance(t) {
+    const p=clamp01((t+entranceLead-.45)/2.15),lift=arenaEase(p);
+    const age=t+entranceLead,wave=arenaEase((age-2.65)/.30)*(1-arenaEase((age-4.05)/.40));
+    host.path.getPointAt(0,host.actor.position);host.actor.rotation.y=0;
+    if(host.mixer)poseMcSuit(host,MC_WALK_END,age,age,wave);
+    else {
+      poseMcWaiting(host,age,0,0,false);
+      placeMcArm(host,host.arms[1],.35+wave*(.32+.16*Math.sin(age*10)),.84+wave*.84,.06+wave*.23);
+      host.arms[1].open.visible=wave>.25;host.arms[1].fist.visible=wave<=.25;
+      poseMcHands(host,0,wave,0);
+    }
+    host.actor.position.y=-1.9*(1-lift)+.045;
+    host.actor.visible=lift>.035;
+    arenaMcLift(host,lift,true);
+    const q=arenaEase(age/1.7);
+    camera.position.lerpVectors(rig.from,entryPose.pos,q);camera.quaternion.slerpQuaternions(rig.fromRotation,entryPose.quat,q);
+    V.spotFocusAt.copy(host.actor.position);V.spotFocus=.65;V.spotPower=spotPower*.75;
+    arenaMcScreen(host,true);
+  }
 
   function update(t, audioNow) {
     let dialogue = t - lastShift;
@@ -492,6 +518,7 @@ async function playMcIntro(unlocked) {
     const speaking = inSpeech ? mcVoiceLevel(meter, wave, bands, host.voiceShape) : 0;
     voiceLevel = lerp(voiceLevel, speaking, .47);
     const wide = mcCamera(rig, host.actor, t, dialogue, short, offset, anticipation, musicWide);
+    if(entryPose&&t<MC_WALK_END){const q=arenaEase((t-.5)/(MC_WALK_END-.5));camera.position.lerp(entryPose.pos,1-q);camera.quaternion.slerp(entryPose.quat,1-q);}
     if (host.mixer) {
       const gestureTime = Math.max(0, t - (cues[line]?.at ?? t));
       const speakingGesture = voiceLevel * ease.out(clamp01((1.5 - gestureTime) / .35));
@@ -504,6 +531,7 @@ async function playMcIntro(unlocked) {
         musicHit, musicMic, anticipation, Math.sin(t * 2.8), t, phrase);
       grooveMc(host, (1 - walking) * (1 - .65 * clamp01(voiceLevel)));
     }
+    if(entryPose){arenaMcLift(host,1,false);arenaMcScreen(host,t<MC_WALK_END+1.1);}
     V.spotFocusAt.copy(host.actor.position);
     V.spotFocus = .43 * (1 - wide);
     V.spotPower = lerp(spotPower * .32, spotPower, wide);
@@ -531,7 +559,7 @@ async function playMcIntro(unlocked) {
   }
 
   try {
-    host.actor.visible = true;
+    host.actor.visible = !entryPose;
     V.podiumSign.visible = false;
     ui.hidden = false;
     subtitles.hidden = true;
@@ -559,9 +587,9 @@ async function playMcIntro(unlocked) {
     rise = mcTransitionSfx("rise", { vol: .29, delay: Math.max(0, start + lastShift + MC_RISE_AT - offset - ctx.currentTime) });
     V.camRig = () => {
       const audioNow = audioOutputTime(ctx);
-      const t = offset + Math.max(0, audioNow - start);
+      const t = offset + Math.max(-entranceLead, audioNow - start);
       try {
-        update(Math.min(t, end), audioNow);
+        if(entryPose&&t<0)updateArenaEntrance(t);else {host.actor.visible=true;update(Math.min(t, end), audioNow);}
         if (t >= end) resolve(true);
       } catch (error) {
         console.warn("司会者の演出を続けられませんでした", error);
@@ -569,7 +597,7 @@ async function playMcIntro(unlocked) {
       }
     };
     // 描画が止まっても、発表への引き継ぎを待ち続けない。
-    watchdog = setTimeout(finish, (end - offset + 1.5) * 1000);
+    watchdog = setTimeout(finish, (end - offset + entranceLead + 1.5) * 1000);
     completed = await complete;
   } finally {
     clearTimeout(watchdog);
@@ -586,6 +614,7 @@ async function playMcIntro(unlocked) {
     skip.removeEventListener("click", finish);
     document.removeEventListener("visibilitychange", onHidden);
     ctx.removeEventListener("statechange", onAudioState);
+    if(entryPose){arenaMcScreen(host,false);arenaMcLift(host,1,false);}
     ui.hidden = true;
     subtitles.hidden = true;
     host.actor.visible = false;

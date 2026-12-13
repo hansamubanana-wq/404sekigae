@@ -601,6 +601,7 @@ addEventListener("DOMContentLoaded", () => {
       });
       await stage(3, "3D演出と司会者を準備");
       await warmUpShaders().catch(error => console.warn("演出の準備", error));
+      await warmUpDirectorLive().catch(error=>console.warn("音ハメ演出の準備",error));
       const host = await mc;
       if (host) {
         try { await warmUpMc(host); } catch (error) { console.warn("司会者の描画を準備できませんでした", error); }
