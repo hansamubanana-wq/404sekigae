@@ -18,7 +18,7 @@ const FRONT_ROW = {
 
 let FR = null;
 let frontRowSource = FRONT_ROW.src;
-const frontRowDebug = new URLSearchParams(location.search).has("debug");
+const frontRowDebug = DEV_UI && new URLSearchParams(location.search).has("debug");
 
 function frontRowDom() {
   if (FR) return FR;
@@ -31,7 +31,7 @@ function frontRowDom() {
     <div class="fr-panel" hidden>
       <p class="fr-status" role="status"></p>
       <button type="button" class="fr-retry" hidden>タップで再生</button>
-      <button type="button" class="fr-skip" hidden>動画をスキップ</button>
+      ${DEV_UI ? '<button type="button" class="fr-skip" hidden>動画をスキップ</button>' : ""}
     </div>`;
   const iris = document.createElement("div");
   iris.className = "fr-iris";
@@ -234,7 +234,7 @@ function playFrontRow(student) {
   const d = frontRowDom(), v = frontRowPreload();
   return new Promise(resolve => {
     let finished = false, waitingForTap = false, triedByTap = false, attempt = 0;
-    let waitTimer = 0, loadingTimer = 0, raf = 0, vfc = 0;
+    let waitTimer = 0, loadingTimer = 0, recoveryTimer = 0, raf = 0, vfc = 0;
     const on = [];
     const playedCues = new Set();
     let previousTime = -Infinity;
@@ -242,7 +242,7 @@ function playFrontRow(student) {
 
     const clearWait = () => {
       clearTimeout(waitTimer);
-      clearTimeout(loadingTimer);
+      clearTimeout(loadingTimer);clearTimeout(recoveryTimer);recoveryTimer=0;
       waitTimer = loadingTimer = 0;
     };
     const finish = result => {
@@ -260,7 +260,7 @@ function playFrontRow(student) {
     const showPanel = (message, retry = false) => {
       d.status.textContent = message;
       d.retry.hidden = !retry;
-      d.skip.hidden = !retry || !triedByTap;
+      if(d.skip)d.skip.hidden = !retry || !triedByTap;
       d.panel.hidden = false;
       d.root.classList.add("on");
     };
@@ -272,6 +272,7 @@ function playFrontRow(student) {
       frontRowReport(stage, error);
       v.pause();
       showPanel("動画を再生できませんでした", true);
+      if(!DEV_UI){if(triedByTap){showPanel("映像なしで発表を続けます");recoveryTimer=setTimeout(()=>finish("failed"),1800);}else recoveryTimer=setTimeout(()=>finish("failed"),15000);}
     };
     const waitForPlayback = () => {
       if (finished || waitingForTap || waitTimer) return;
@@ -279,6 +280,7 @@ function playFrontRow(student) {
       waitTimer = setTimeout(() => recover("再生待ち", `${FRONT_ROW.waitTimeout / 1000}秒でタイムアウト`), FRONT_ROW.waitTimeout);
     };
     const start = (byTap = false) => {
+      clearWait();
       waitingForTap = false;
       triedByTap ||= byTap;
       const current = ++attempt;
@@ -338,7 +340,7 @@ function playFrontRow(student) {
     });
 
     listen(d.retry, "click", () => start(true));
-    listen(d.skip, "click", () => {
+    if(d.skip)listen(d.skip, "click", () => {
       frontRowReport("再試行後にスキップを選択", null, false);
       finish("failed");
     });
@@ -399,7 +401,7 @@ function frontRowClose(ms = 0) {
     d.name.textContent = "";
     d.status.textContent = "";
     d.panel.hidden = true;
-    d.retry.hidden = d.skip.hidden = true;
+    d.retry.hidden = true;if(d.skip)d.skip.hidden=true;
     try {
       if (d.video.readyState > 0) d.video.currentTime = 0;
     } catch (error) { frontRowReport("再生位置を戻せませんでした", error); }

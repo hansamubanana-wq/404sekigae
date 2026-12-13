@@ -139,7 +139,7 @@ function show2React(){
   else if(hidden.size<=Math.ceil(show2State.total/2)&&!milestones.has("half")){milestones.add("half");playMcReaction("nice",true);}
 }
 function show2Install(){
-  const buttons=document.getElementById("show2Tools");
+  if(!DEV_UI)return;
   const token=globalThis.crypto?.randomUUID?.() || String(Math.random()).slice(2);
   if("BroadcastChannel" in window){
     show2State.channel=new BroadcastChannel("404-show2-"+token);

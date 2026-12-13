@@ -1,6 +1,6 @@
 "use strict";
 // Optional arena test venue. Student desk coordinates, picking and show timing are untouched.
-const ARENA_MODE=new URLSearchParams(location.search).get("venue")==="arena";
+const ARENA_MODE=!(new URLSearchParams(location.search).get("dev")==="1"&&new URLSearchParams(location.search).get("venue")==="classic");
  // Wide venue: two tiers of seating around a large event floor. The distant audience
  // uses instanced low-poly bodies, heads and lights, not individual skeletons.
 function arenaBowlLayout(low){

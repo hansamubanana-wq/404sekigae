@@ -92,7 +92,6 @@
 </main>
 
 <div id="mcIntro" class="mc-intro" hidden>
-  <button type="button" class="mc-skip">スキップ</button>
   <div class="mc-subtitles" lang="ja" hidden>
     <div class="mc-previous" aria-hidden="true"><span class="mc-speaker">MC</span><span class="mc-text"></span></div>
     <div class="mc-current" aria-live="polite"><span class="mc-speaker">MC</span><span class="mc-text"></span></div>
@@ -101,18 +100,26 @@
 <div id="mcReaction" class="mc-subtitles mc-reaction" role="status" lang="en" hidden>
   <span class="mc-speaker">MC</span><span class="mc-text"></span>
 </div>
-<div id="mcBeatControls" role="group" aria-label="拍の調整" hidden>
+<div id="show2Title" hidden><strong>404</strong><span>SEAT SHUFFLE</span></div>
+<template id="developerTools"><div id="mcBeatControls" role="group" aria-label="拍の調整" hidden>
   <button type="button" data-delta="-0.02" aria-label="拍を0.02秒早める">−0.02</button>
   <output aria-label="拍の補正値"></output>
   <button type="button" data-delta="0.02" aria-label="拍を0.02秒遅らせる">+0.02</button>
 </div>
-<div id="show2Title" hidden><strong>404</strong><span>SEAT SHUFFLE</span></div>
-<div id="show2Tools"><button type="button" id="arenaTourBtn" hidden onclick="arenaTour()">会場全景</button><button type="button" id="arenaToggle" onclick="if(!busy){const u=new URL(location.href);if(u.searchParams.get('venue')==='arena')u.searchParams.delete('venue');else u.searchParams.set('venue','arena');location.href=u.href}">会場切替</button><button id="show2Control" type="button">上映モード</button><button id="show2Edit" type="button">演出エディタ</button><button type="button" onclick="if(!busy)location.href='director.html'">音ハメ制作</button></div>
+<div id="show2Tools"><button type="button" id="arenaTourBtn" hidden onclick="arenaTour()">会場全景</button><button type="button" id="arenaToggle" onclick="if(!busy){const u=new URL(location.href);if(u.searchParams.get('venue')==='classic')u.searchParams.delete('venue');else u.searchParams.set('venue','classic');location.href=u.href}">会場切替</button><button id="show2Control" type="button">上映モード</button><button id="show2Edit" type="button">演出エディタ</button><button type="button" onclick="if(!busy)location.href='director.html'">音ハメ制作</button></div>
 <dialog id="show2Editor"><h2>404 演出エディタ</h2><p>本番と同じ3D空間でオープニングをプレビューできます。</p>
 <form id="show2Form">
 <fieldset><legend>演出の有効化</legend><label>オープニング<input name="opening" type="checkbox"></label><label>黒板ビジョン<input name="board" type="checkbox"></label><label>音楽連動照明<input name="lights" type="checkbox"></label><label>シネマカメラ<input name="camera" type="checkbox"></label><label>状況別MC<input name="mc" type="checkbox"></label><label>新規ランダム演出<input name="newEffects" type="checkbox"></label><label>追加フィナーレ<input name="finale" type="checkbox"></label></fieldset>
 <fieldset><legend>タイミング・ビジュアル</legend><label>オープニング秒数<input name="openingSeconds" type="number" min="1.5" max="5" step="0.1"></label><label>名前の表示時間 (ms)<input name="holdMs" type="number" min="500" max="4000" step="100"></label><label>追加フィナーレ秒数<input name="finaleSeconds" type="number" min="5" max="20" step="0.5"></label><label>照明強度<input name="lightPower" type="range" min="0" max="1.5" step="0.05"></label><label>照明色<input name="palette" type="color"></label><label>黒板タイトル<input name="boardTitle" maxlength="48"></label></fieldset><fieldset><legend>Logo duration</legend><div id="show2Timeline"></div></fieldset>
-<div class="show2-actions"><button type="submit">保存</button><button type="button" id="show2Preview">プレビュー</button><button type="button" id="show2Defaults">初期設定</button><button type="button" id="show2Export">JSON出力</button><label>JSON読込<input type="file" id="show2Import" accept=".json,application/json"></label><button type="button" onclick="this.closest('dialog').close()">閉じる</button></div></form></dialog>
+<div class="show2-actions"><button type="submit">保存</button><button type="button" id="show2Preview">プレビュー</button><button type="button" id="show2Defaults">初期設定</button><button type="button" id="show2Export">JSON出力</button><label>JSON読込<input type="file" id="show2Import" accept=".json,application/json"></label><button type="button" onclick="this.closest('dialog').close()">閉じる</button></div></form></dialog></template>
+<script>
+const DEV_UI=new URLSearchParams(location.search).get("dev")==="1";
+if(DEV_UI){
+  document.getElementById("developerTools").before(document.getElementById("developerTools").content.cloneNode(true));
+  const skip=document.createElement("button");skip.type="button";skip.className="mc-skip";skip.textContent="スキップ";document.getElementById("mcIntro").prepend(skip);
+}
+document.getElementById("developerTools").remove();
+</script>
 <script src="students.js"></script>
 <script src="seat-mix.js"></script>
 <script src="sound.js"></script>

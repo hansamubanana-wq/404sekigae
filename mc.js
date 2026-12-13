@@ -29,7 +29,7 @@ const MC_WIDE_AT = BGM_GRID.main.first + 2 * BGM_GRID.main.beat;
 const MC_PUSH_IN_AT = BGM_GRID.main.first + 8 * BGM_GRID.main.beat;
 const MC_NEXT_LINE_AT = BGM_GRID.main.first + 10 * BGM_GRID.main.beat;
 const MC_QUERY = new URLSearchParams(location.search);
-const MC_TUNE_BEAT = MC_QUERY.has("beatOffset");
+const MC_TUNE_BEAT = DEV_UI && MC_QUERY.has("beatOffset");
 const MC_BEAT_KEY = "404-mc-beat-offset";
 
 function mcBeatOffset(value) {
@@ -391,7 +391,7 @@ async function playMcIntro(unlocked) {
   if (ctx.state !== "running" || document.hidden) return null;
 
   const ui = document.getElementById("mcIntro");
-  const skip = ui.querySelector("button");
+  const skip = ui.querySelector(".mc-skip");
   const subtitles = ui.querySelector(".mc-subtitles");
   const previous = ui.querySelector(".mc-previous");
   const current = ui.querySelector(".mc-current");
@@ -563,7 +563,7 @@ async function playMcIntro(unlocked) {
     V.podiumSign.visible = false;
     ui.hidden = false;
     subtitles.hidden = true;
-    skip.addEventListener("click", finish);
+    skip?.addEventListener("click", finish);
     document.addEventListener("visibilitychange", onHidden);
     ctx.addEventListener("statechange", onAudioState);
     bgmDuck(true, withMusicCall ? .82 : .35);
@@ -611,7 +611,7 @@ async function playMcIntro(unlocked) {
       rise?.stop(.035);
       for (const footstep of footsteps) footstep?.stop(.055);
     }
-    skip.removeEventListener("click", finish);
+    skip?.removeEventListener("click", finish);
     document.removeEventListener("visibilitychange", onHidden);
     ctx.removeEventListener("statechange", onAudioState);
     if(entryPose){arenaMcScreen(host,false);arenaMcLift(host,1,false);}
