@@ -84,16 +84,47 @@ function arenaSetWide(wide){
 }
 function arenaPose(kind){
  const aspect=V.camera.aspect,fit=Math.max(1,1.35/aspect);
- const shots={wide:[0,27,36,0,3,-2],side:[-20,19,16,0,3,-3],reverse:[18,23,-19,0,2,1],crowd:[-19,10,4,12,5,-6],upper:[0,36,19,0,1,-2]};
+ const shots={wide:[0,27,36,0,3,-2],side:[-20,25,22,0,3,-3],reverse:[18,28,-19,0,2,1],crowd:[-15,14,18,7,5,-6],upper:[0,36,23,0,1,-2],sweep:[-12,26,32,0,3,-2],sweepRight:[12,26,32,0,3,-2]};
  const p=shots[kind]||shots.wide;return camPoseLook(v3(p[0]*fit,p[1]*fit,p[2]*fit),v3(p[3],p[4],p[5]));
 }
-// Deliberate static broadcast cuts only; no camera drift and no added wait.
-async function arenaDuring(fn,shots=['wide'],force=false){
+// A finite camera flight: ease into each shot, hold long enough to read the venue,
+// and return to the exact reading pose before the next card is created.
+function arenaEase(p){p=Math.max(0,Math.min(1,p));return p*p*p*(10+p*(-15+6*p));}
+function arenaTimeline(shots,duration){
+ const n=Math.max(1,shots.length),travel=n===1?.32:.25;
+ const span=1-2*travel,hold=n===1?span:span*.52/n,move=n===1?0:(span-n*hold)/(n-1);
+ const keys=[{at:0,kind:'home'},{at:travel,kind:shots[0]}];let at=travel;
+ for(let i=0;i<n;i++){at+=hold;keys.push({at,kind:shots[i]});if(i<n-1){at+=move;keys.push({at,kind:shots[i+1]});}}
+ keys.push({at:1,kind:'home'});
+ return keys.map(k=>({...k,at:k.at*duration}));
+}
+function arenaSegment(keys,elapsed){
+ let i=1;while(i<keys.length-1&&elapsed>keys[i].at)i++;
+ const a=keys[i-1],b=keys[i],p=arenaEase((elapsed-a.at)/Math.max(.001,b.at-a.at));
+ return {a:a.kind,b:b.kind,p};
+}
+async function arenaDuring(fn,shots=['wide'],force=false,duration=5400){
  if(!V.arena||(!force&&!show2Config.camera)||replayScope)return fn();
- const old=V.camRig,oldFixed=V.fixedView,oldBillboard=V.billboard,start=show2Now();let last=-1,pose;
- arenaSetWide(true);V.fixedView=true;V.shakeAmt=0;V.billboard=true;
- V.camRig=()=>{const i=Math.min(shots.length-1,Math.max(0,Math.floor((show2Now()-start)/(2400*TIME_SCALE))));if(i!==last){last=i;pose=arenaPose(shots[i]);}V.camera.position.copy(pose.pos);V.camera.quaternion.copy(pose.quat);};
- try{return await fn();}finally{arenaSetWide(false);V.camRig=old;V.fixedView=oldFixed;V.billboard=oldBillboard;V.camera.position.copy(V.homePos).add(V.camOffset);V.camera.quaternion.copy(V.homeQuat);for(const key of realSeatPositions)V.seat[key].pivot.quaternion.copy(V.homeQuat);}
+ const old=V.camRig,oldFixed=V.fixedView,oldBillboard=V.billboard;
+ const start=show2Now(),home={pos:V.homePos.clone().add(V.camOffset),quat:V.homeQuat.clone()};
+ const from={pos:V.camera.position.clone(),quat:V.camera.quaternion.clone()};
+ const keys=arenaTimeline(shots,duration),poses={home};
+ for(const name of shots)poses[name]=arenaPose(name);
+ // A separate first pose handles a pre-existing intentional camera offset.
+ const frame=()=>{const elapsed=Math.min(duration,Math.max(0,(show2Now()-start)*TIME_SCALE)),s=arenaSegment(keys,elapsed);
+  home.pos.copy(V.homePos).add(V.camOffset);home.quat.copy(V.homeQuat);const a=elapsed<keys[1].at?from:poses[s.a],b=poses[s.b];
+  V.camera.position.lerpVectors(a.pos,b.pos,s.p);V.camera.quaternion.slerpQuaternions(a.quat,b.quat,s.p);
+ };
+ arenaSetWide(true);V.fixedView=true;V.shakeAmt=0;V.billboard=true;V.camRig=frame;frame();
+ try{
+  // Run the original milestone simultaneously; do not interrupt its sound or timeline.
+  const [result]=await Promise.all([Promise.resolve().then(fn),sleep(duration)]);
+  frame();return result;
+ }finally{
+  arenaSetWide(false);V.camRig=old;V.fixedView=oldFixed;V.billboard=oldBillboard;home.pos.copy(V.homePos).add(V.camOffset);home.quat.copy(V.homeQuat);
+  V.camera.position.copy(home.pos);V.camera.quaternion.copy(home.quat);
+  for(const key of realSeatPositions)V.seat[key].pivot.quaternion.copy(V.homeQuat);
+ }
 }
 function arenaFrame(dt){
  const a=V.arena;if(!a)return;
@@ -120,7 +151,7 @@ function arenaFrame(dt){
 async function arenaTour(){
  if(!V.arena||busy||!worldReady)return;
  V.arena.tour=true;setBusy(true);
- try{await arenaDuring(()=>sleep(9600),["wide","side","crowd","upper"],true);}
+ try{await arenaDuring(()=>sleep(12500),["sweep","wide","sweepRight"],true,12500);}
  finally{V.arena.tour=false;setBusy(false);}
 }
 addEventListener("DOMContentLoaded",()=>{const b=document.getElementById("arenaTourBtn");if(b)b.hidden=!ARENA_MODE;});

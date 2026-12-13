@@ -8,3 +8,15 @@ for(const low of [true,false]){
  assert.ok(a.blocks.every(p=>Number.isFinite(p.rot)&&p.w>0));
 }
 console.log('Arena bowl: two tiers, distant crowd outside floor, finite geometry PASS');
+for(const [shots,duration] of [[['wide'],4200],[['sweep','wide'],7900],[['sweep','wide','sweepRight'],12000]]){
+ c.shots=shots;c.duration=duration;
+ const keys=vm.runInContext('arenaTimeline(shots,duration)',c);
+ assert.equal(keys[0].at,0);assert.equal(keys.at(-1).at,duration);
+ assert.equal(keys[0].kind,'home');assert.equal(keys.at(-1).kind,'home');
+ for(let i=1;i<keys.length;i++)assert.ok(keys[i].at>keys[i-1].at);
+ for(const name of shots)assert.ok(keys.some((k,i)=>i&&k.kind===name&&keys[i-1].kind===name&&k.at-keys[i-1].at>=900));
+ c.keys=keys;
+ for(const key of keys.slice(1,-1)){c.at=key.at;const p=vm.runInContext('arenaSegment(keys,at)',c);assert.ok(p.p===1||p.p===0);}
+}
+assert.equal(vm.runInContext('arenaEase(0)',c),0);assert.equal(vm.runInContext('arenaEase(1)',c),1);
+console.log('Camera flight: eased endpoints, sustained shots, exact home return PASS');
