@@ -35,8 +35,8 @@ function directorPreviewSoundCues(s){
  while(s.audioCueIndex<s.plan.markers.length&&track.playbackStart+s.plan.markers[s.audioCueIndex].time<=now+.18){
   const cue=s.plan.markers[s.audioCueIndex++],at=track.playbackStart+cue.time;if(at<now-.10)continue;
   const round=s.plan.rounds[cue.round-1],theme=DirectorEffects.styles[round?.style];let spec=null;
-  if(cue.type==='entrance')spec=[theme?.sound||'whoosh',.25];else if(cue.type==='reveal')spec=['land',.52];else if(cue.type==='land')spec=['land',.43];else if(directorPreviewTrack==='finale'&&cue.type==='caption')spec=['chime',.48];else if(directorPreviewTrack==='finale'&&cue.type==='transition')spec=['fanfare',.32];
-  if(spec){const handle=directorPreviewSfx(spec[0],spec[1],Math.max(now,at));if(handle)s.sounds.push({handle,at});}if(cue.type==='reveal'){const h=directorPreviewSfx('chime',.25,Math.max(now,at));if(h)s.sounds.push({handle:h,at});}
+  if(cue.type==='entrance')spec=[theme?.sound||'whoosh',.25];else if(cue.type==='reveal')spec=[theme?.hit||'land',.46];else if(cue.type==='land')spec=['land',.43];else if(directorPreviewTrack==='finale'&&cue.type==='caption')spec=['chime',.48];else if(directorPreviewTrack==='finale'&&cue.type==='transition')spec=['fanfare',.32];
+  if(spec){const handle=directorPreviewSfx(spec[0],spec[1],Math.max(now,at));if(handle)s.sounds.push({handle,at});}if(cue.type==='reveal'&&['rise','prism','comet'].includes(round?.style)){const h=directorPreviewSfx('chime',.20,Math.max(now,at));if(h)s.sounds.push({handle:h,at});}
  }
  s.sounds=s.sounds.filter(x=>now-x.at<8);
 }
@@ -48,7 +48,7 @@ function directorPreviewFrame(t){
  while(s.cueIndex<plan.markers.length&&plan.markers[s.cueIndex].time<=clamped){const cue=plan.markers[s.cueIndex++],fresh=clamped-cue.time<.16;
   if(cue.type==='land'){const ix=(cue.round-1)*2;for(const key of s.keys.slice(ix,ix+2)){hidden.delete(key);seatLook(key);V.seat[key].flipper.rotation.y=0;s.done.add(key);if(fresh){burst(plateLocal(key),hdr(0x92baff,2),QUALITY==="low"||V.reducedEffects?48:80,2.5,{life:.75,size:.10,flat:true,grav:.5,up:.45});}}if(fresh){boostGroove(500,.25);for(const key of s.keys.slice(ix,ix+2))protectGrooveName(key,1500);}show2State.done=s.done.size;show2Publish();}
   else if(cue.type==='entrance'&&fresh){crowdReact('round',cue.round-1);}
-  else if(cue.type==='reveal'&&fresh){const theme=DirectorEffects.styles[plan.rounds[cue.round-1]?.style]||DirectorEffects.styles.hologram;const layout=pairLayout(s.keys.slice((cue.round-1)*2,cue.round*2).length);for(const x of layout.xs)burst(v3(x,0,-.10),[hdr(theme.color,2.5),hdr(theme.accent,2)],V.reducedEffects||QUALITY==='low'?82:144,3.6,{life:1.15,size:.095,grav:.25,flat:true,up:.25});boostGroove(600,.22);protectGrooveNames(1500);}
+  else if(cue.type==='reveal'&&fresh){const theme=DirectorEffects.styles[plan.rounds[cue.round-1]?.style]||DirectorEffects.styles.hologram;const layout=pairLayout(s.keys.slice((cue.round-1)*2,cue.round*2).length);const style=plan.rounds[cue.round-1]?.style,dramatic=['rise','prism','comet'].includes(style);if(dramatic)for(const x of layout.xs)burst(v3(x,0,-.10),[hdr(theme.color,2.5),hdr(theme.accent,2)],V.reducedEffects||QUALITY==='low'?82:144,3.6,{life:1.15,size:.095,grav:.25,flat:true,up:.25});boostGroove(600,.22);protectGrooveNames(1500);}
   else if(cue.type==='crowd'&&fresh)crowdReact('round',100);
  }
  const ix=plan.rounds.findIndex(r=>clamped>=r.entrance&&clamped<r.land),r=plan.rounds[ix];
