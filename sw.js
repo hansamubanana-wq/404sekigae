@@ -1,7 +1,7 @@
 // オフラインでも開けるようにするキャッシュ
 // ・このサイトのファイル: ネットを優先 (更新がすぐ反映される)。つながらないときはキャッシュ
 // ・three.js やフォントなど外部のファイル: キャッシュを優先
-const CACHE = "sekigae-v65";
+const CACHE = "sekigae-v66";
 // 音声はアプリが必要なタイミングで読み込むので、事前キャッシュには含めない。
 const CORE = [
   "./", "index.html", "style.css", "students.js", "seat-mix.js", "sound.js", "app.js", "stage-arch.js", "dj-booth.js", "finale-fx.js", "world.js", "models.js", "mc-model.js", "mc-suit.js", "mc.js", "groove.js", "extras.js", "frontrow.js", "pair.js", "show.js",
@@ -21,7 +21,7 @@ const CORE = [
   "vendor/three/examples/jsm/shaders/LuminosityHighPassShader.js",
   "vendor/three/examples/jsm/shaders/OutputShader.js",
   "vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
-  "director.html", "director.css", "director-core.js", "director.js", "director-main-plan.js", "director-tension-plan.js", "director-preview.js", "crowd.js", "show2.js", "show2.css", "control.html", "control.js",
+  "director.html", "director.css", "director-core.js", "director.js", "director-main-plan.js", "director-tension-plan.js", "director-finale-plan.js", "director-preview.js", "crowd.js", "show2.js", "show2.css", "control.html", "control.js",
   "sounds/_list.json", "manifest.webmanifest", "icons/favicon.ico", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
 ];
 
