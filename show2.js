@@ -16,7 +16,7 @@ function show2Publish(){
   const data={type:"state",phase:show2State.phase,paused:show2State.paused,pauseRequested:show2State.pauseRequested,done:show2State.done,total:show2State.total,busy,ready:canStartShuffle&&!busy};
   show2State.channel?.postMessage(data);
 }
-function show2SetPhase(phase,text,names=[]){Object.assign(show2State,{phase,boardText:text,names});show2DrawBoard();show2Publish();}
+function show2SetPhase(phase,text,names=[]){Object.assign(show2State,{phase,boardText:text,names});if(phase==="reveal"&&names.length&&typeof arenaReveal==="function")arenaReveal();show2DrawBoard();show2Publish();}
 function show2Now(){return (show2State.paused?show2State.pausedAt:performance.now())-show2State.pausedTotal;}
 function show2Delay(ms){const target=show2Now()+ms;return new Promise(resolve=>{const tick=()=>{const left=target-show2Now();if(left<=0&&!show2State.paused)resolve();else setTimeout(tick,Math.max(16,Math.min(80,left)));};tick();});}
 function show2Resume(){

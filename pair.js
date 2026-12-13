@@ -1127,7 +1127,7 @@ async function announcePair(list, force = {}) {
   const labels = list.map((_, i) => pairCount + i + 1 === pairTotal ? "ラスト！" : `${pairCount + i + 1}人目`);
   const cards = list.map(({ s }, i) => { const g = pairCard(s, labels[i], k); g.position.set(xs[i], 0, 0); g.visible = false; return g; });
   try {
-    focusAnnouncement(list.map(({ key }) => key));
+    show2SetPhase("reveal","NEXT REVEAL");focusAnnouncement(list.map(({ key }) => key));
     boostGroove(2100, .24);
     veil(true, 400);
     if (intro.startsWith("beat:")) {

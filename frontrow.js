@@ -427,6 +427,7 @@ async function showRemaining(items, beatSync = false) {
     tween(450, t => cards[i].scale.setScalar(Math.max(.01, k * t)), ease.back);
     await sleep(beatSync ? 200 : 320);
   }
+  show2SetPhase("reveal","FINAL CANDIDATES",items.map(x=>x.s.name));
   await caption(n > 1 ? `この${n}人のうち、最前列の中央は……` : "最前列の中央は……", 2600);
   sfx("whoosh", { rate: .7 });
   await tween(500, t => cards.forEach((g, i) => { g.position.y = t * V.visH; g.rotation.z = t * (i - 1) * .6; }), ease.in);

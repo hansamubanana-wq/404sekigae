@@ -555,7 +555,7 @@ async function initWorld(beforeNames) {
     composer.addPass(pass);
     return pass;
   };
-  V.bloom = bloom(MOBILE_GPU?4:QUALITY === "low" ? 3 : 2);
+  V.bloom = bloom(MOBILE_GPU?3:QUALITY === "low" ? 3 : 2);
   V.lightBloom = MOBILE_GPU||QUALITY === "low" ? null : bloom(3);
   if (V.lightBloom) V.lightBloom.enabled = false;
   // r180 のブルームを出力パスで加算し、HDR の全画面バッファへの書き戻しを省く。

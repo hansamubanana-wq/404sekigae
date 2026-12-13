@@ -861,7 +861,7 @@ async function showFinale() {
   endTension();
   boostGroove(2500, .36);
   veil(false, 300);
-  const orbit = V.arena&&show2Config.camera&&!replayScope ? arenaDuring(()=>sleep(12000),["sweep","wide","sweepRight"],false,12000) : orbitClassroom();
+  await bgm("finale");arenaFinaleStart();show2SetPhase("complete","ALL SEATS CONFIRMED");const orbit = V.arena&&show2Config.camera&&!replayScope ? arenaDuring(()=>sleep(15000),["sweep","wide","upper","sweepRight"],false,15000) : orbitClassroom();
   const keys = [...realSeatPositions].sort((a, b) => seatXZ(a).z - seatXZ(b).z);
   keys.forEach((key, i) => sleep(i * 45).then(() => {
     const o = V.seat[key];
@@ -870,7 +870,6 @@ async function showFinale() {
     tween(700, t => setDeskStrip(o, col, lerp(7, 2.4, t)), ease.out);
   }));
   V.spotSpeed = 4;
-  await bgm("finale");
   const b = banner("全員決定！", 3000, "finale");
   playMcReaction(mcShow?.last === "unbelievable" ? "wow" : "unbelievable", true);
   confettiShower(6000);
@@ -880,7 +879,7 @@ async function showFinale() {
     firework(directorBeatEnabled ? palettes[i % palettes.length] : pick(palettes));
     await sleep(directorBeatEnabled ? (60 / 125) * 500 * TIME_SCALE : rand(160, 330));
   }
-  await Promise.all([b, orbit]);
+  await Promise.all([b, orbit]);arenaFinaleStop();
   V.spotSpeed = 1;
 }
 

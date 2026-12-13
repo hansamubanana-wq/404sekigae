@@ -529,7 +529,7 @@ async function shuffleSeats(scope = null) {
     if (worldReady) {
       endTension();
       letterbox(false);
-      arenaSetWide(false);
+      arenaFinaleStop();arenaSetWide(false);
       V.camRig = null;
       V.billboard = false;
       V.uniforms.uDim.value = 1;
