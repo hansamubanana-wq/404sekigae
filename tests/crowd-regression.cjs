@@ -1,0 +1,14 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const audio=[];let stops=0;
+const V={crowd:{reacted:new Set(),accent:0,sound:null}};
+const ctx={URLSearchParams,location:{search:''},V,busy:true,replayScope:null,sfx:(name,o)=>{audio.push([name,o.vol]);return {stop:()=>stops++}},sleep:()=>new Promise(()=>{})};
+vm.createContext(ctx);vm.runInContext(fs.readFileSync('crowd.js','utf8'),ctx);
+const run=s=>vm.runInContext(s,ctx);
+const high=run('crowdPositions(7,6,1.8,1.5,-5.95,false)'),low=run('crowdPositions(7,6,1.8,1.5,-5.95,true)');
+assert.equal(high.length,94);assert.equal(low.length,51);
+for(const p of high)assert.ok(Math.abs(p.x)>6.2||p.z>4.8||p.z<-6.2,'keep student area clear');
+assert.equal(run("crowdMood('reveal','tension')"),'tension');assert.equal(run("crowdMood('finale','main')"),'complete');
+run("crowdReact('student');crowdReact('reveal');crowdReact('opening');crowdReact('opening');crowdReact('finale');crowdReact('finale')");assert.equal(audio.length,2);
+run('crowdReset()');ctx.replayScope={};run("crowdReact('opening');crowdReact('finale')");assert.equal(audio.length,2);
+ctx.replayScope=null;ctx.busy=false;run("crowdReact('opening')");assert.equal(audio.length,2);
+console.log('Crowd placement, low quality and event-only reactions passed.');

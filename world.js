@@ -588,6 +588,7 @@ async function initWorld(beforeNames) {
   show2BuildRoom();
   buildSpots();
   buildDesks();
+  buildCrowd();
   buildStage();
 
   V.camOffset = v3();
@@ -1435,6 +1436,7 @@ function frame(now) {
   if (V.onFrame) for (const f of V.onFrame) f(dt, t);
   updateSparks(dt);
   show2Frame(dt);
+  crowdFrame(dt, t);
   V.composer.render();
 }
 

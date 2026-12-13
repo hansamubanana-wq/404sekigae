@@ -458,6 +458,7 @@ async function shuffleSeats(scope = null) {
   replayScope = scope;
   setBusy(true);
   show2Start(movable.length);
+  crowdReset();
   try {
     V.fixedView = false;
     hidden = new Set(movable);
@@ -471,6 +472,7 @@ async function shuffleSeats(scope = null) {
     });
     bgm("main");
     beginMcShow();
+    if (mc) crowdReact('opening');
     await showStart(movable, mc ?? undefined);
     updateStatus();
     const order = makeAnnouncementOrder(movable, seats);
@@ -504,12 +506,14 @@ async function shuffleSeats(scope = null) {
     }
     show2State.done = movable.length;
     await show2Checkpoint();
+    crowdReact('finale');
     await showFinale();
     show2State.canPauseNow=true;
     try { await show2Complete(); } finally { show2State.canPauseNow=false; }
   } catch (e) {
     notifyProblem("発表演出でエラーが発生しました。座席結果は保持されています。", e);
   } finally {
+    crowdReset();
     show2End();
     endMcShow();
     bgmHome();
