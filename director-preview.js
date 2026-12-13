@@ -30,13 +30,16 @@ async function directorPreviewStart(){
  catch(e){directorPreviewStop('再生エラー: '+e.message);}
 }
 function directorPreviewSfx(name,vol,at){const file=SND.list?.[name]?.[0],buffer=SND.buf[file];if(buffer)return playSfxBuffer(buffer,{vol,at});}
+// Short, bounded original cinematic impact: low tonal punch + fast transient.
+let directorImpactBuffer=null;
+function directorPreviewImpact(at,style){const ctx=SND.ctx;if(!ctx)return;const sr=ctx.sampleRate;if(!directorImpactBuffer||directorImpactBuffer.sampleRate!==sr){const n=Math.ceil(sr*.48),buf=ctx.createBuffer(1,n,sr),d=buf.getChannelData(0);let seed=404,phase=0;for(let i=0;i<n;i++){const t=i/sr;phase+=2*Math.PI*(48+95*Math.exp(-t*25))/sr;seed=(Math.imul(seed,1664525)+1013904223)>>>0;const noise=(seed/4294967296)*2-1;const attack=Math.min(1,t/.004),bass=Math.sin(phase)*Math.exp(-t*12),mid=Math.sin(phase*2)*Math.exp(-t*25),snap=noise*Math.exp(-t*100);d[i]=attack*(.64*bass+.16*mid+.13*snap)*Math.min(1,(.48-t)/.025);}directorImpactBuffer=buf;}return playSfxBuffer(directorImpactBuffer,{at,vol:['rise','prism','comet'].includes(style)?.66:.48});}
 function directorPreviewSoundCues(s){
  const now=SND.ctx.currentTime,track=s.track;if(!track)return;
  while(s.audioCueIndex<s.plan.markers.length&&track.playbackStart+s.plan.markers[s.audioCueIndex].time<=now+.18){
   const cue=s.plan.markers[s.audioCueIndex++],at=track.playbackStart+cue.time;if(at<now-.10)continue;
   const round=s.plan.rounds[cue.round-1],theme=DirectorEffects.styles[round?.style];let spec=null;
-  if(cue.type==='entrance')spec=[theme?.sound||'whoosh',.25];else if(cue.type==='reveal')spec=[theme?.hit||'land',.46];else if(cue.type==='land')spec=['land',.43];else if(directorPreviewTrack==='finale'&&cue.type==='caption')spec=['chime',.48];else if(directorPreviewTrack==='finale'&&cue.type==='transition')spec=['fanfare',.32];
-  if(spec){const handle=directorPreviewSfx(spec[0],spec[1],Math.max(now,at));if(handle)s.sounds.push({handle,at});}if(cue.type==='reveal'&&['rise','prism','comet'].includes(round?.style)){const h=directorPreviewSfx('chime',.20,Math.max(now,at));if(h)s.sounds.push({handle:h,at});}
+  if(cue.type==='entrance')spec=[theme?.sound||'whoosh',.25];else if(cue.type==='reveal')spec=[theme?.hit||'land',.44];else if(cue.type==='land')spec=['land',.43];else if(directorPreviewTrack==='finale'&&cue.type==='caption')spec=['chime',.48];else if(directorPreviewTrack==='finale'&&cue.type==='transition')spec=['fanfare',.32];
+  if(spec){const handle=directorPreviewSfx(spec[0],spec[1],Math.max(now,at));if(handle)s.sounds.push({handle,at});}if(cue.type==='reveal'){const impact=directorPreviewImpact(Math.max(now,at),round?.style);if(impact)s.sounds.push({handle:impact,at});}
  }
  s.sounds=s.sounds.filter(x=>now-x.at<8);
 }
