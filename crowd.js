@@ -27,7 +27,7 @@ function crowdMood(phase,track) {
 }
 function buildCrowd() {
   if(!CROWD_ENABLED)return;
-  const low=QUALITY==='low', people=ARENA_MODE?arenaCrowdPositions(low):crowdPositions(cols,rows,SX,SZ,PODIUM_Z,low);
+  const low=QUALITY==='low', people=crowdPositions(cols,rows,SX,SZ,PODIUM_Z,low);
   const T=THREE, group=new T.Group(); group.name='anonymous-crowd'; V.scene.add(group);
   const bodyMat=new T.MeshBasicMaterial({color:0xffffff}), stickMat=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false});
   const make=(geometry,material,dynamic=false)=>{const m=new T.InstancedMesh(geometry,material,people.length);if(dynamic)m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.frustumCulled=false;group.add(m);return m;};
@@ -45,7 +45,7 @@ function buildCrowd() {
   crowdFrame(.1,0);
 }
 function crowdFrame(dt,t) {
-  const q=V.crowd;if(!q)return;
+  const q=V.crowd;if(!q||!q.group.visible)return;
   q.elapsed+=dt;if(q.elapsed<1/(QUALITY==='low'||V.reducedEffects?20:30))return;
   const elapsed=q.elapsed;q.elapsed=0;
   const phase=busy?(q.reacted.has('finale')?'finale':show2State.phase):'ready', track=groove.track?.name;

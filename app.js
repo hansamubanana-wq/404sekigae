@@ -465,7 +465,7 @@ async function shuffleSeats(scope = null) {
     hidden = new Set(movable);
     if (scope) realSeatPositions.forEach(seatLook);
     lastIntro = lastFly = null;
-    if (!scope) { show2State.canPauseNow=true; try { await show2Opening(); } finally { show2State.canPauseNow=false; } }
+    if (!scope) { show2State.canPauseNow=true; try { await arenaDuring(()=>show2Opening(),["wide","side"]); } finally { show2State.canPauseNow=false; } }
     await show2Checkpoint();
     if (!scope) crowdAudioMode('entrance');
     const mc = scope ? null : await playMcIntro(unlocked).catch(error => {
@@ -487,9 +487,9 @@ async function shuffleSeats(scope = null) {
     for (let r = 0; r < R; r++) {
       show2Round();
       await show2Checkpoint();
-      if (R >= 6 && r === Math.floor(R / 2)) await cutHalfway(hidden.size);
-      if (!scope && !tensionStarted && hidden.size <= 3) { tensionStarted = true; await cutTension(hidden.size); }
-      else if (scope && !frontAtEnd && R >= 4 && r === R - 2) await cutTension(hidden.size);
+      if (R >= 6 && r === Math.floor(R / 2)) await arenaDuring(()=>cutHalfway(hidden.size),["side","crowd"]);
+      if (!scope && !tensionStarted && hidden.size <= 3) { tensionStarted = true; await arenaDuring(()=>cutTension(hidden.size),["wide","crowd"]); }
+      else if (scope && !frontAtEnd && R >= 4 && r === R - 2) await arenaDuring(()=>cutTension(hidden.size),["wide","crowd"]);
       const specialRound = rounds[r].includes(FRONT_ROW.key);
       if (specialRound) crowdAudioMode('silent');
       else { crowdAudioMode('normal'); crowdReact('round', r); }
@@ -500,7 +500,7 @@ async function shuffleSeats(scope = null) {
       }
       if (list.some(x => x.key === FRONT_ROW.key)) {
         const finalRound = r === R - 1;
-        if (scope && finalRound && list.length >= 3) await cutTension(hidden.size);
+        if (scope && finalRound && list.length >= 3) await arenaDuring(()=>cutTension(hidden.size),["wide","crowd"]);
         try { await announceFrontRow(FRONT_ROW.key, list.filter(x => x.key !== FRONT_ROW.key), { finalRound, beatSync: !scope }); }
         finally { crowdAudioMode('normal'); }
       } else if (r === R - 1 && R >= 3) {
@@ -529,6 +529,7 @@ async function shuffleSeats(scope = null) {
     if (worldReady) {
       endTension();
       letterbox(false);
+      arenaSetWide(false);
       V.camRig = null;
       V.billboard = false;
       V.uniforms.uDim.value = 1;

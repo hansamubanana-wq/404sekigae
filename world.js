@@ -1238,7 +1238,7 @@ function layoutWorld() {
   const zMax = (rows - 1) / 2 * SZ + .6;
   const pts = [];
   for (const x of [-xMax, xMax]) for (const z of [PODIUM_Z, zMax]) for (const y of [0, PLATE_Y + .5]) pts.push(v3(x, y, z));
-  if (ARENA_MODE) { for(const x of [-7.8,7.8]) for(const z of [-8.5,5.8]) pts.push(v3(x,1,z)); pts.push(v3(0,5.2,-8.5)); }
+  // Same seat-reading camera framing for both venues.
   const hud = w <= 1070 ? Math.min(168, h * .29) : Math.min(112, h * .16);
   const top = 1 - 2 * hud / h, bottom = -.96, side = .95;
 

@@ -129,7 +129,7 @@ async function show2Complete(){
   if(!show2Config.finale)return;
   show2State.done=show2State.total;show2SetPhase("complete","COMPLETE");
   const d=show2Config.finaleSeconds*1000;
-  if(show2Config.camera){await camGo(camPoseLook(v3(0,13.5,8.8),v3(0,0,-.4)),d*.28);await sleep(d*.5);await camHome(d*.22);}
+  if(V.arena&&show2Config.camera&&!replayScope){await arenaDuring(()=>sleep(d),["crowd","side","wide","upper"]);}else if(show2Config.camera){await camGo(camPoseLook(v3(0,13.5,8.8),v3(0,0,-.4)),d*.28);await sleep(d*.5);await camHome(d*.22);}
   else await sleep(d);
 }
 function show2React(){

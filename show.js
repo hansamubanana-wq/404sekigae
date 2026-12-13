@@ -861,7 +861,7 @@ async function showFinale() {
   endTension();
   boostGroove(2500, .36);
   veil(false, 300);
-  const orbit = orbitClassroom();
+  const orbit = V.arena&&show2Config.camera&&!replayScope ? arenaDuring(()=>sleep(12000),["wide","side","reverse","upper","wide"]) : orbitClassroom();
   const keys = [...realSeatPositions].sort((a, b) => seatXZ(a).z - seatXZ(b).z);
   keys.forEach((key, i) => sleep(i * 45).then(() => {
     const o = V.seat[key];
