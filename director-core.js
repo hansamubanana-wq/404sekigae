@@ -1,6 +1,6 @@
 "use strict";
 const DirectorCore=(()=>{
- const tracks={main:{label:'メイン',file:'media/bgm_main.m4a',bpm:112,first:.014,duration:69.822},tension:{label:'緊張',file:'media/bgm_tension.m4a',bpm:90,first:.026,duration:85.333},finale:{label:'フィナーレ',file:'media/bgm_finale.m4a',bpm:124,first:.036,duration:69.126}};
+ const tracks={main:{label:'メイン',file:'media/bgm_main.m4a',bpm:110,first:.285,duration:69.822},tension:{label:'緊張',file:'media/bgm_tension.m4a',bpm:90,first:.025,duration:85.333},finale:{label:'フィナーレ',file:'media/bgm_finale.m4a',bpm:125,first:.245,duration:69.126}};
  const types={entrance:'登場開始',reveal:'名前表示',land:'着地',camera:'カメラ',lights:'照明',crowd:'観客',sfx:'効果音',mc:'MCセリフ',caption:'テロップ',video:'映像',transition:'場面切替',other:'自由指定'};
  const clamp=(v,min,max)=>Math.min(max,Math.max(min,v)), ms=v=>Math.round(v*1000)/1000;
  const snap=(t,track,mode='off')=>{const tr=tracks[track];if(!tr)throw Error('不明な曲');let n=Number(t);if(!Number.isFinite(n))throw Error('時間が不正です');if(mode!=='off'){const step=60/tr.bpm*(mode==='bar'?4:mode==='half'?.5:1);n=tr.first+Math.round((n-tr.first)/step)*step;}return ms(clamp(n,0,tr.duration));};
