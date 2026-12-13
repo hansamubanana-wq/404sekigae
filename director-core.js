@@ -1,0 +1,14 @@
+"use strict";
+const DirectorCore=(()=>{
+ const tracks={main:{label:'メイン',file:'media/bgm_main.m4a',bpm:112,first:.014,duration:69.822},tension:{label:'緊張',file:'media/bgm_tension.m4a',bpm:90,first:.026,duration:85.333},finale:{label:'フィナーレ',file:'media/bgm_finale.m4a',bpm:124,first:.036,duration:69.126}};
+ const types={entrance:'登場開始',reveal:'名前表示',land:'着地',camera:'カメラ',lights:'照明',crowd:'観客',sfx:'効果音',mc:'MCセリフ',caption:'テロップ',video:'映像',transition:'場面切替',other:'自由指定'};
+ const clamp=(v,min,max)=>Math.min(max,Math.max(min,v)), ms=v=>Math.round(v*1000)/1000;
+ const snap=(t,track,mode='off')=>{const tr=tracks[track];if(!tr)throw Error('不明な曲');let n=Number(t);if(!Number.isFinite(n))throw Error('時間が不正です');if(mode!=='off'){const step=60/tr.bpm*(mode==='bar'?4:mode==='half'?.5:1);n=tr.first+Math.round((n-tr.first)/step)*step;}return ms(clamp(n,0,tr.duration));};
+ const beat=(t,k)=>{const tr=tracks[k];const b=Math.max(0,Math.floor((t-tr.first)/(60/tr.bpm)+1e-6));return `${Math.floor(b/4)+1}.${b%4+1}`;};
+ const time=t=>{const n=Math.round(Math.max(0,t)*1000);return `${String(Math.floor(n/60000)).padStart(2,'0')}:${String(Math.floor(n/1000)%60).padStart(2,'0')}.${String(n%1000).padStart(3,'0')}`;};
+ function normalize(raw){if(!raw||raw.schema!==1||!Array.isArray(raw.markers)||raw.markers.length>5000)throw Error('対応していないJSON形式です');const ids=new Set();const markers=raw.markers.map(m=>{if(!m||!Object.hasOwn(tracks,m.track)||!Object.hasOwn(types,m.type)||!Number.isFinite(m.time)||m.time<0||m.time>tracks[m.track].duration+.001||typeof m.id!=='string'||!m.id||ids.has(m.id))throw Error('不正なマーカーがあります');ids.add(m.id);return {id:m.id,track:m.track,occurrence:Number.isInteger(m.occurrence)&&m.occurrence>0&&m.occurrence<=99?m.occurrence:1,time:snap(m.time,m.track),type:m.type,round:Number.isInteger(m.round)&&m.round>0&&m.round<=999?m.round:null,note:typeof m.note==='string'?m.note.slice(0,2000):''};});return {schema:1,markers};}
+ const sorted=markers=>[...markers].sort((a,b)=>Object.keys(tracks).indexOf(a.track)-Object.keys(tracks).indexOf(b.track)||(a.occurrence||1)-(b.occurrence||1)||a.time-b.time||a.id.localeCompare(b.id));
+ function brief(project){const p=normalize(project);return ['# 404 SHOW DIRECTOR — 演出制作指示書','','## 方針','- 座席抽選・発表対象の選択だけを抽選ロジックに委ねる。演出順、尺、MC台詞、音楽、照明、カメラは固定する。','- 時刻は各BGMの音源先頭からの経過秒。使用回は同じ曲の何回目の再生かを示す。曲の切替順序・全体尺は実装前に確認する。','- マーカーは希望する到達時点。必要な先行動作・アセットをAIが設計する。','- 音楽の再生クロックに同期する。未指定の演出は勝手に本番へ適用しない。','- 名前・座席・個人情報はこの指示書には含めない。','','## キュー一覧',...Object.keys(tracks).flatMap(k=>[`\n### ${tracks[k].label} (${tracks[k].bpm} BPM)`,...sorted(p.markers).filter(m=>m.track===k).map(m=>`- 第${m.occurrence||1}回 ${time(m.time)} (${m.time.toFixed(3)}秒 / ${beat(m.time,k)}): ${types[m.type]}${m.round?' / ターン '+m.round:''}${m.note?' — '+m.note:''}`)])].join('\n');}
+ return {tracks,types,snap,beat,time,normalize,sorted,brief};
+})();
+if(typeof module!=='undefined')module.exports=DirectorCore;
