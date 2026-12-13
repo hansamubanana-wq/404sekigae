@@ -18,7 +18,7 @@ function arenaBowlLayout(low){
    if(r===0||r===tiers-1||r===Math.ceil(tiers*.55))lights.push({x,y:y+.04,z,w:length*.94,h:.055,d:.055,rot:yaw,color:0x70a8ee});
    if(!aisle)for(let q=0;q<(low?2:3);q++){
     const aa=a+(q-((low?2:3)-1)/2)*.65*Math.PI*2/steps;
-    people.push({x:Math.cos(aa)*rx,y:y+.16,z:Math.sin(aa)*rz-1.4,seed:(r*97+j*13+q*37)%101/101});
+    people.push({x:Math.cos(aa)*rx,y:y+.16,z:Math.sin(aa)*rz-1.4,seed:(r*97+j*13+q*37)%101/101,sector:Math.floor(j*12/steps),band:upper?1:0});
    }
   }
  }
@@ -26,7 +26,7 @@ function arenaBowlLayout(low){
 }
 function buildArena(){
  if(!ARENA_MODE)return;
- const T=THREE,group=new T.Group();group.name='arena-architecture';V.scene.add(group);group.visible=false;
+ const T=THREE,group=new T.Group();group.name='arena-architecture';V.scene.add(group);group.visible=true;V.roomBackdrop.visible=false;
  const low=QUALITY==='low',layout=arenaBowlLayout(low),boxes=layout.blocks,rails=layout.lights,lamps=[];
  const box=(arr,x,y,z,w,h,d,rot=0,color)=>arr.push({x,y,z,w,h,d,rot,color});
  const outer=low?21:25,depth=low?25:30;
@@ -53,34 +53,45 @@ function buildArena(){
  }
  // Suspended elliptical light rig, open in the middle to keep every seat unobscured.
  for(let j=0;j<48;j++){
-  const a=j*Math.PI*2/48,x=Math.cos(a)*10.0,z=Math.sin(a)*12.4-1.4,y=12.5;
+  const a=j*Math.PI*2/48,x=Math.cos(a)*10.0,z=Math.sin(a)*12.4-1.4,y=18.6;
   const rot=Math.atan2(-12.4*Math.cos(a),-10*Math.sin(a));
   box(boxes,x,y,z,1.55,.22,.28,rot,0x38475a);
   box(rails,x,y-.15,z,1.48,.06,.07,rot,0x7baeff);
   if(j%3===0)box(lamps,x,y-.31,z,.35,.25,.33,rot,0x9acfff);
  }
  const dummy=new T.Object3D(),col=new T.Color(),geo=new T.BoxGeometry(1,1,1);
- const batch=(items,mat,geometry=geo)=>{const m=new T.InstancedMesh(geometry,mat,items.length);m.name='arena-batch';for(let i=0;i<items.length;i++){const p=items[i];dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(0,p.rot||0,0);dummy.scale.set(p.w,p.h,p.d);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);m.setColorAt(i,col.setHex(p.color));}m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true;m.computeBoundingSphere();group.add(m);return m;};
+ const batch=(items,mat,geometry=geo,parent=group)=>{const m=new T.InstancedMesh(geometry,mat,items.length);m.name='arena-batch';for(let i=0;i<items.length;i++){const p=items[i];dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(0,p.rot||0,0);dummy.scale.set(p.w,p.h,p.d);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);m.setColorAt(i,col.setHex(p.color));}m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true;m.computeBoundingSphere();parent.add(m);return m;};
  batch(boxes,new T.MeshStandardMaterial({color:0xffffff,roughness:.7,metalness:.15}));
  const railMat=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false});batch(rails,railMat);
  const lampMat=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false});batch(lamps,lampMat);
- const audience=layout.people.map(p=>({...p,y:p.y+.20,w:.35,h:.49,d:.30,color:p.seed>.5?0x162239:0x26344c}));
- batch(audience,new T.MeshBasicMaterial({color:0xffffff}),new T.CapsuleGeometry(.5,.5,1,5));
- const heads=layout.people.map(p=>({...p,y:p.y+.58,w:.25,h:.26,d:.25,color:p.seed>.5?0x26334b:0x152138}));
- batch(heads,new T.MeshBasicMaterial({color:0xffffff}),new T.SphereGeometry(.5,5,3));
- // One tiny light per distant spectator; animation is a material tint, no per-frame matrix uploads.
- const sticks=layout.people.map(p=>({...p,x:p.x+.19,y:p.y+.67,w:.048,h:.27,d:.048,color:[0x669bff,0x95caff,0xb5a0ff][Math.floor(p.seed*3)]}));
- const audienceMat=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false});batch(sticks,audienceMat);
+ // Keep the same bowl, screen and stage at every camera distance.
+ // Pack body + head into one small mesh. Split spectators into bounded sectors:
+ // Three.js frustum-culls whole off-camera sectors without changing the visible venue.
+ const crowdRoot=new T.Group();crowdRoot.name='arena-spectators';group.add(crowdRoot);
+ const bodyGeo=new T.CapsuleGeometry(.5,.5,1,5),headGeo=new T.SphereGeometry(.5,5,3);
+ bodyGeo.scale(.35,.49,.30).translate(0,.20,0);headGeo.scale(.25,.26,.25).translate(0,.58,0);
+ const pos=[];
+ for(const g of [bodyGeo,headGeo]){const v=g.index?g.toNonIndexed():g;pos.push(...v.attributes.position.array);if(v!==g)v.dispose();g.dispose();}
+ const silhouette=new T.BufferGeometry();silhouette.setAttribute('position',new T.Float32BufferAttribute(pos,3));silhouette.computeBoundingSphere();
+ const bodyMat=new T.MeshBasicMaterial({color:0xffffff});
+ const audienceMat=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false}),sectors=[];
+ if(CROWD_ENABLED)for(let i=0;i<12;i++)for(let band=0;band<2;band++){
+  const people=layout.people.filter(p=>p.sector===i&&p.band===band);
+  const bodies=people.map(p=>({...p,w:1,h:1,d:1,color:p.seed>.5?0x26334b:0x152138}));
+  const sticks=people.map(p=>({...p,x:p.x+.19,y:p.y+.67,w:.048,h:.27,d:.048,color:[0x669bff,0x95caff,0xb5a0ff][Math.floor(p.seed*3)]}));
+  const body=batch(bodies,bodyMat,silhouette,crowdRoot),stick=batch(sticks,audienceMat,geo,crowdRoot);
+  body.name='arena-spectators-'+i+'-'+band;stick.name='arena-sticks-'+i+'-'+band;
+  body.computeBoundingBox();stick.computeBoundingBox();const bounds=body.boundingBox.clone().union(stick.boundingBox);sectors.push({body,stick,bounds,count:people.length});
+ }
  const canvas=document.createElement('canvas');canvas.width=1536;canvas.height=448;const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=Math.min(4,V.maxAniso||1);
  const screen=new T.Mesh(new T.PlaneGeometry(16.1,4.6),new T.MeshBasicMaterial({map:tex,toneMapped:false}));screen.position.set(0,6.5,-11.98);group.add(screen);
- V.arena={group,canvas,tex,railMat,lampMat,audienceMat,last:'',clock:0,wide:false,people:layout.people.length,tiers:layout.tiers};
+ V.arena={group,crowdRoot,sectors,frustum:new T.Frustum(),viewProjection:new T.Matrix4(),canvas,tex,railMat,lampMat,audienceMat,last:'',clock:0,wide:false,people:layout.people.length,tiers:layout.tiers};
  addFrameHook(dt=>arenaFrame(dt));
 }
 function arenaSetWide(wide){
- const a=V.arena;if(!a)return;a.wide=!!wide;a.group.visible=!!wide;
- V.roomBackdrop.visible=!wide;
- if(V.crowd)V.crowd.group.visible=!wide;
- if(wide){a.last='';arenaFrame(0);}
+ const a=V.arena;if(!a)return;
+ // This flag now describes the camera only, not the scene or its visibility.
+ a.wide=!!wide;
 }
 function arenaPose(kind){
  const aspect=V.camera.aspect,fit=Math.max(1,1.35/aspect);
@@ -128,7 +139,9 @@ async function arenaDuring(fn,shots=['wide'],force=false,duration=5400){
 }
 function arenaFrame(dt){
  const a=V.arena;if(!a)return;
- if(!a.wide)return;a.clock+=dt;
+ a.clock+=dt;
+ V.camera.updateMatrixWorld();a.frustum.setFromProjectionMatrix(a.viewProjection.multiplyMatrices(V.camera.projectionMatrix,V.camera.matrixWorldInverse));
+ for(const sector of a.sectors){const visible=a.frustum.intersectsBox(sector.bounds);sector.body.visible=sector.stick.visible=visible;}
  const state=busy&&!a.tour?show2State.phase:'ready',track=BGM.playing?.name;
  const isFinal=state==='complete'||track==='finale',ten=busy&&track==='tension';
  const color=isFinal?0xffc66e:ten?0xa398ff:0x83baff;

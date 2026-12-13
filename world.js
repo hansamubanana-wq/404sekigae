@@ -582,8 +582,8 @@ async function initWorld(beforeNames) {
 
   V.uniforms = { uTime: { value: 0 }, uDim: { value: 1 }, uTint: { value: new THREE.Color(1, 1, 1) } };
   V.wall = new THREE.WebGLRenderTarget(1024, 512, { type: THREE.HalfFloatType, depthBuffer: false });
-  bakeWall(renderer);
-  canvas.addEventListener("webglcontextrestored", () => bakeWall(renderer));
+  if (!ARENA_MODE) bakeWall(renderer);
+  canvas.addEventListener("webglcontextrestored", () => { if (!ARENA_MODE) bakeWall(renderer); });
   buildRoom();
   show2BuildRoom();
   buildSpots();

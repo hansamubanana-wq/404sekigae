@@ -20,3 +20,14 @@ for(const [shots,duration] of [[['wide'],4200],[['sweep','wide'],7900],[['sweep'
 }
 assert.equal(vm.runInContext('arenaEase(0)',c),0);assert.equal(vm.runInContext('arenaEase(1)',c),1);
 console.log('Camera flight: eased endpoints, sustained shots, exact home return PASS');
+for(const low of [true,false]){
+ const a=vm.runInContext('arenaBowlLayout('+low+')',c);
+ const groups=new Map();for(const p of a.people){assert.ok(p.sector>=0&&p.sector<12&&[0,1].includes(p.band));const key=p.sector+':'+p.band;groups.set(key,(groups.get(key)||0)+1);}
+ assert.equal(groups.size,24);assert.equal([...groups.values()].reduce((n,x)=>n+x,0),a.people.length);
+}
+c.V={arena:{wide:false,group:{visible:true}},roomBackdrop:{visible:false},crowd:{group:{visible:false}}};
+for(const wide of [true,false,true,false]){
+ c.wide=wide;vm.runInContext('arenaSetWide(wide)',c);assert.equal(c.V.arena.wide,wide);
+ assert.equal(c.V.arena.group.visible,true);assert.equal(c.V.roomBackdrop.visible,false);assert.equal(c.V.crowd.group.visible,false);
+}
+console.log('Single arena: 24 spectator sectors, no venue swap on camera transition PASS');
