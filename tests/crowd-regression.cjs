@@ -8,7 +8,13 @@ const high=run('crowdPositions(7,6,1.8,1.5,-5.95,false)'),low=run('crowdPosition
 assert.equal(high.length,94);assert.equal(low.length,51);
 for(const p of high)assert.ok(Math.abs(p.x)>6.2||p.z>4.8||p.z<-6.2,'keep student area clear');
 assert.equal(run("crowdMood('reveal','tension')"),'tension');assert.equal(run("crowdMood('finale','main')"),'complete');
-run("crowdReact('student');crowdReact('reveal');crowdReact('opening');crowdReact('opening');crowdReact('finale');crowdReact('finale')");assert.equal(audio.length,2);
-run('crowdReset()');ctx.replayScope={};run("crowdReact('opening');crowdReact('finale')");assert.equal(audio.length,2);
-ctx.replayScope=null;ctx.busy=false;run("crowdReact('opening')");assert.equal(audio.length,2);
-console.log('Crowd placement, low quality and event-only reactions passed.');
+run("crowdReact('student');crowdReact('reveal');crowdReact('round');crowdReact('round',-1);crowdReact('opening');crowdReact('opening');crowdReact('round',0);crowdReact('round',0);crowdReact('round',1);crowdReact('finale');crowdReact('finale')");
+assert.deepEqual(audio,[['crowd_cheer',.26],['crowd_cheer',.10],['crowd_cheer',.10],['applause',.22]]);
+run('crowdReset()');ctx.replayScope={};run("crowdReact('opening');crowdReact('round',0);crowdReact('finale')");assert.equal(audio.length,4);
+ctx.replayScope=null;ctx.busy=false;run("crowdReact('opening');crowdReact('round',0)");assert.equal(audio.length,4);
+ctx.busy=true;run("crowdReact('round',0)");assert.deepEqual(audio[4],['crowd_cheer',.10]);
+const app=fs.readFileSync('app.js','utf8'),mc=fs.readFileSync('mc.js','utf8');
+assert.ok(app.indexOf("crowdReact('round', r)")<app.indexOf('const list = rounds[r].map'));
+assert.ok(mc.includes("musicTrack && musicTime < 0 && t >= cues[0].at + .60) crowdReact('opening')"));
+assert.ok(fs.existsSync('sounds/crowd-cheer.mp3'));
+console.log('Crowd placement, opening cue, equal round cues and finale reactions passed.');

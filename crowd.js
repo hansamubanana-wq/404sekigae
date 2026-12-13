@@ -73,9 +73,13 @@ function crowdFrame(dt,t) {
   q.arm.instanceMatrix.needsUpdate=q.stick.instanceMatrix.needsUpdate=q.stick.instanceColor.needsUpdate=true;
 }
 function crowdReset(){const q=V.crowd;if(!q)return;q.reacted.clear();q.accent=0;q.sound?.stop(.2);q.sound=null;}
-function crowdReact(event){
-  const q=V.crowd;if(!q||!busy||replayScope||!['opening','finale'].includes(event)||q.reacted.has(event))return;
-  q.reacted.add(event);q.accent=1;
-  q.sound?.stop(.15);const sound=sfx('applause',{vol:event==='finale'?.22:.15});q.sound=sound;
-  if(sound)sleep(event==='finale'?2200:1450).then(()=>{if(q.sound===sound){sound.stop(.35);q.sound=null;}});
+function crowdReact(event,round){
+  const q=V.crowd;if(!q||!busy||replayScope||!['opening','round','finale'].includes(event))return;
+  if(event==='round'&&(!Number.isInteger(round)||round<0))return;
+  const key=event==='round'?`round:${round}`:event;
+  if(q.reacted.has(key))return;
+  q.reacted.add(key);q.accent=event==='round'?.25:1;
+  q.sound?.stop(.15);
+  const sound=sfx(event==='finale'?'applause':'crowd_cheer',{vol:event==='finale'?.22:event==='opening'?.26:.10});q.sound=sound;
+  if(sound)sleep(event==='finale'?2200:event==='opening'?1750:750).then(()=>{if(q.sound===sound){sound.stop(.35);q.sound=null;}});
 }

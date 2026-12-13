@@ -462,6 +462,7 @@ async function playMcIntro(unlocked) {
     const musicTime = musicTrack ? audioNow - musicTrack.playbackStart - mcBeatOffsetSeconds : -Infinity;
     const musicHit = musicTrack ? ease.out(clamp01((musicTime + .18) / .25)) *
       (1 - ease.inOut(clamp01((musicTime - .46) / .65))) : 0;
+    if (musicTrack && musicTime < 0 && t >= cues[0].at + .60) crowdReact('opening');
     const musicMic = withMusicCall ? ease.out(clamp01((t - musicCallAt + .19) / .19)) *
       (1 - ease.inOut(clamp01((t - callEnd) / .20))) : 0;
     const musicWide = musicTrack ? smoothGroove(musicTime / MC_WIDE_AT) *

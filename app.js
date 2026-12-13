@@ -472,7 +472,6 @@ async function shuffleSeats(scope = null) {
     });
     bgm("main");
     beginMcShow();
-    if (mc) crowdReact('opening');
     await showStart(movable, mc ?? undefined);
     updateStatus();
     const order = makeAnnouncementOrder(movable, seats);
@@ -486,6 +485,7 @@ async function shuffleSeats(scope = null) {
       await show2Checkpoint();
       if (R >= 6 && r === Math.floor(R / 2)) await cutHalfway(hidden.size);
       if (!frontAtEnd && R >= 4 && r === R - 2) await cutTension(hidden.size);
+      crowdReact('round', r); // same cue before every reveal, independent of the students
       const list = rounds[r].map(key => ({ s: seats[key], key }));
       if (r === 0 && mc?.quick) {
         mcTransitionSfx("hit", { vol: .32 });
