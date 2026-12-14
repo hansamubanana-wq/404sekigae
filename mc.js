@@ -531,7 +531,7 @@ async function playMcIntro(unlocked) {
         musicHit, musicMic, anticipation, Math.sin(t * 2.8), t, phrase);
       grooveMc(host, (1 - walking) * (1 - .65 * clamp01(voiceLevel)));
     }
-    if(entryPose){arenaMcLift(host,1,false);arenaMcScreen(host,t<MC_WALK_END+1.1);}
+    if(entryPose){arenaMcLift(host,1,false);arenaMcScreen(host,true);}
     V.spotFocusAt.copy(host.actor.position);
     V.spotFocus = .43 * (1 - wide);
     V.spotPower = lerp(spotPower * .32, spotPower, wide);

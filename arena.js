@@ -104,7 +104,7 @@ function buildArena(){
  const canvas=document.createElement('canvas');canvas.width=2048;canvas.height=592;const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=Math.min(4,V.maxAniso||1);
  const screen=new T.Mesh(new T.PlaneGeometry(16.1,4.6),new T.MeshBasicMaterial({map:tex,toneMapped:false}));screen.position.set(0,6.5,-11.98);group.add(screen);
  V.arena={group,screen,crowdRoot,sectors,frustum:new T.Frustum(),viewProjection:new T.Matrix4(),canvas,tex,railMat,lampMat,audienceMat,last:'',clock:0,wide:false,people:layout.people.length,tiers:layout.tiers};
- arenaBuildShowFx();addFrameHook(dt=>arenaFrame(dt));
+ arenaBuildShowFx();arenaBuildScreenMotion();addFrameHook(dt=>arenaFrame(dt));
 }
 function arenaSetWide(wide){
  const a=V.arena;if(!a)return;
@@ -168,14 +168,14 @@ function arenaFrame(dt){
  const total=busy&&!a.tour?show2State.total:realSeatPositions.length,done=busy&&!a.tour?Math.min(total,Math.max(show2State.done,0,total-hidden.size)):0;
  arenaShowFxFrame(a,pulse);
  const names=busy&&state==="reveal"?(show2State.names||[]):[];
- const sig=[state,track,done,total,...names].join(':');if(sig===a.last)return;a.last=sig;
+ const sig=[state,track,done,total,...names].join(':');const changed=sig!==a.last;if(changed){a.last=sig;a.screenChangedAt=show2Now();}arenaScreenMotion(a,state,pulse);const opening=state==="opening"||state==="ready";const tick=Math.floor(show2Now()/100);const animate=opening&&!a.mcFeed?.active&&tick!==a.screenTick&&a.frustum.intersectsObject(a.screen);if(!changed&&!animate)return;a.screenTick=tick;
  const c=a.canvas.getContext('2d'),w=a.canvas.width,h=a.canvas.height;
  const g=c.createLinearGradient(0,0,w,h);g.addColorStop(0,'#0d1833');g.addColorStop(.5,'#192e50');g.addColorStop(1,'#070f21');c.fillStyle=g;c.fillRect(0,0,w,h);
  c.strokeStyle='#719bca35';c.lineWidth=2;for(let i=-h;i<w;i+=72){c.beginPath();c.moveTo(i,0);c.lineTo(i+h,h);c.stroke();}
  c.fillStyle='#0a1126';c.fillRect(0,0,w,74);c.fillRect(0,h-73,w,73);
  c.textAlign='left';c.font='700 32px sans-serif';c.fillStyle='#a8c9fb';c.fillText('404  /  LIVE ARENA',50,49);
  c.textAlign='right';c.fillText('●  ON AIR',w-50,49);
- const title=isFinal?'ALL SEATS CONFIRMED':ten?'FINAL REVEAL':state==='opening'?'SHOW START':state==='reveal'?'SEAT SHUFFLE':'404 ARENA';
+ const title=isFinal?'ALL SEATS CONFIRMED':ten?'FINAL REVEAL':state==='opening'?'404  /  SHOW START':state==='reveal'?'SEAT SHUFFLE':'404 ARENA';
  c.textAlign='center';
  if(names.length){
   // Only already revealed names enter the screen; kana comes from the existing local roster.
@@ -190,8 +190,14 @@ function arenaFrame(dt){
    if(i<roman.length-1){c.fillStyle='#80b9ff66';c.fillRect(50+cell*(i+1),184,2,208);c.fillStyle='#f8fbff';}
   });
  }else{
-  c.font='900 128px sans-serif';c.fillStyle=isFinal?'#ffe0a4':'#f0f5ff';c.fillText(title,w/2,300,w-120);
-  c.font='600 48px sans-serif';c.fillStyle='#a8c9fb';c.fillText(busy&&!a.tour?done+' / '+total+'  CONFIRMED':'THE SEAT SHUFFLE SHOW',w/2,386);
+    if(opening){
+   const t=show2Now()/1000,q=.5+.5*Math.sin(t*1.6);
+   c.save();c.translate(w/2,285);c.strokeStyle='#75baff55';c.lineWidth=3;
+   for(let i=0;i<3;i++){const r=136+i*25;c.beginPath();c.ellipse(0,0,r*2.9,r*.84,0,t*.65+i*1.8,t*.65+i*1.8+2.0);c.stroke();}
+   c.font='900 164px sans-serif';c.fillStyle='#f0f5ff';c.shadowColor='#438aff';c.shadowBlur=14+q*16;c.fillText('404',0,44);c.restore();
+   c.fillStyle='#c2dfff';c.font='700 38px sans-serif';c.fillText(state==='opening'?'THE SHOW BEGINS':'LIVE SEAT SHUFFLE',w/2,400);
+  }else{c.font='900 128px sans-serif';c.fillStyle=isFinal?'#ffe0a4':'#f0f5ff';c.fillText(title,w/2,300,w-120);}
+  if(!opening){c.font='600 48px sans-serif';c.fillStyle='#a8c9fb';c.fillText(busy&&!a.tour?done+' / '+total+'  CONFIRMED':'THE SEAT SHUFFLE SHOW',w/2,386);}
  }
  c.fillStyle='#334967';c.fillRect(68,h-53,w-136,12);c.fillStyle=isFinal?'#ffd68b':'#8fc8ff';c.fillRect(68,h-53,(w-136)*(total?done/total:0),12);
  a.tex.needsUpdate=true;
@@ -211,15 +217,18 @@ function arenaMcPrepare(host){
  const platform=new T.Mesh(new T.CylinderGeometry(.77,.77,.045,48),new T.MeshStandardMaterial({color:0x303f58,metalness:.55,roughness:.42}));platform.position.y=.049;lift.add(platform);
  const ring=new T.Mesh(new T.RingGeometry(.80,.87,48),new T.MeshBasicMaterial({color:0x88c7ff,side:T.DoubleSide,toneMapped:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.052;lift.add(ring);
  a.mcLift={lift,platform,ring,active:false};
- // MC layer is only drawn by the small screen camera. The main camera retains layer 0.
+ // Dedicated broadcast layer: actual venue, spectator stands, stage and MC; never the screen itself.
  host.actor.traverse(o=>o.layers.enable(2));V.scene.traverse(o=>{if(o.isLight)o.layers.enable(2);});
+ a.group.traverse(o=>{if(o!==a.screen&&o!==a.screenMotion&&o!==a.liveLabel)o.layers.enable(2);});
+ lift.traverse(o=>o.layers.enable(2));V.floor.layers.enable(2);
+ for(const spot of V.spots)spot.mesh.layers.enable(2);
  const clip=new T.Plane(new T.Vector3(0,1,0),-.045),materials=new Set();
  host.actor.traverse(o=>{if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);});
  for(const m of materials){m.clippingPlanes=[clip];m.needsUpdate=true;}
  V.renderer.localClippingEnabled=true;
  const rt=new T.WebGLRenderTarget(MOBILE_GPU||QUALITY==='low'?640:960,MOBILE_GPU||QUALITY==='low'?184:276,{depthBuffer:true});
- const camera=new T.PerspectiveCamera(29,rt.width/rt.height,.1,30);camera.layers.set(2);
- a.mcFeed={rt,camera,last:-Infinity,active:false,frames:0};
+ const camera=new T.PerspectiveCamera(28,rt.width/rt.height,.1,100);camera.layers.set(2);
+ a.mcFeed={rt,camera,last:-Infinity,active:false,frames:0,frustum:new T.Frustum(),vp:new T.Matrix4(),saved:new Uint8Array(a.sectors.length),visibleSectors:0,started:0};
 }
 function arenaMcLift(host,p,active=true){
  const a=V.arena;if(!a?.mcLift)return;
@@ -229,14 +238,54 @@ function arenaMcLift(host,p,active=true){
 }
 function arenaMcScreen(host,active){
  const a=V.arena,f=a?.mcFeed;if(!f)return;
- if(!active){if(f.active){f.active=false;a.screen.material.map=a.tex;a.screen.material.needsUpdate=true;}return;}
- if(!f.active){f.active=true;f.last=-Infinity;a.screen.material.map=f.rt.texture;a.screen.material.needsUpdate=true;}
- const now=performance.now();if(now-f.last<1000/(MOBILE_GPU||QUALITY==='low'?12:15))return;f.last=now;
- const camera=f.camera,p=host.actor.position;
- camera.position.set(p.x+.10,1.15,p.z+3.8);camera.lookAt(p.x,Math.max(.85,p.y+1.08),p.z);
- const renderer=V.renderer,prior=renderer.getRenderTarget(),bg=V.scene.background;
- try{V.scene.background=a.mcFeed.background||(a.mcFeed.background=new THREE.Color(0x101b31));renderer.setRenderTarget(f.rt);renderer.clear();renderer.render(V.scene,camera);f.frames++;}
- finally{renderer.setRenderTarget(prior);V.scene.background=bg;}
+ if(!active){if(f.active){f.active=false;a.screenMotionUniforms.uLive.value=0;a.liveLabel.visible=false;a.screen.material.map=a.tex;a.screen.material.needsUpdate=true;}return;}
+ if(!f.active){f.active=true;a.screenMotionUniforms.uLive.value=1;a.liveLabel.visible=true;f.last=-Infinity;f.started=show2Now();a.screen.material.map=f.rt.texture;a.screen.material.needsUpdate=true;}
+ const now=performance.now();if(now-f.last<1000/(MOBILE_GPU||QUALITY==='low'?12:18))return;f.last=now;
+ const camera=f.camera,p=host.actor.position,age=(show2Now()-f.started)*TIME_SCALE/1000;
+ // Gentle broadcast dolly, slightly off-axis so the real stands and lights fill the background.
+ const q=arenaEase(Math.min(1,age/7));
+ camera.position.set(p.x+2.7-.75*q,1.47+.12*q,p.z+3.65-.25*q);
+ camera.lookAt(p.x-.16,Math.max(.82,p.y+1.04),p.z);
+ camera.updateMatrixWorld();f.frustum.setFromProjectionMatrix(f.vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+ // Main-view culling must not erase spectators visible from the TV camera.
+ f.visibleSectors=0;
+ for(let i=0;i<a.sectors.length;i++){
+  const s=a.sectors[i];f.saved[i]=Number(s.body.visible)|Number(s.stick.visible)<<1;
+  const visible=f.frustum.intersectsBox(s.bounds);s.body.visible=s.stick.visible=visible;if(visible)f.visibleSectors++;
+ }
+ const renderer=V.renderer,prior=renderer.getRenderTarget();
+ try{renderer.setRenderTarget(f.rt);renderer.clear();renderer.render(V.scene,camera);f.frames++;}
+ finally{
+  renderer.setRenderTarget(prior);
+  for(let i=0;i<a.sectors.length;i++){const s=a.sectors[i];s.body.visible=!!(f.saved[i]&1);s.stick.visible=!!(f.saved[i]&2);}
+ }
+}
+// A single cheap LED-overlay shader makes the board feel alive, without uploading a canvas every frame.
+function arenaBuildScreenMotion(){
+ const a=V.arena,T=THREE,u={uTime:{value:0},uPulse:{value:0},uLive:{value:0},uOpening:{value:1},uAge:{value:0}};
+ const m=new T.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,toneMapped:false,
+ vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`varying vec2 vUv;uniform float uTime,uPulse,uLive,uOpening,uAge;
+ void main(){vec2 p=vUv;float t=uTime;float edge=min(min(p.x,1.-p.x)*3.5,min(p.y,1.-p.y));float frame=1.-smoothstep(.005,.012,edge);float beam=exp(-pow((p.x-p.y*.24-fract(t*.19)*1.4+.2)/.075,2.));float grid=pow(max(0.,sin((p.x+p.y*.2)*90.-t*2.5)),18.);float top=step(.88,p.y),bottom=1.-step(.13,p.y);
+ float dash=step(.68,fract(p.x*15.-t*.8));float travel=1.-smoothstep(.015,.045,abs(p.x-fract(t*.24)));float bracket=step(p.x,.045)+step(.955,p.x);
+ float a=frame*(.22+.12*uPulse)+(top+bottom)*(.10*dash+.20*travel)+beam*.14+grid*.035*uOpening;
+ a*=1.-uLive*.72;vec3 col=mix(vec3(.14,.42,1.),vec3(.52,.85,1.),beam);
+ // A persistent broadcast lower-third, only when the live camera is on.
+ float lower=step(.035,p.y)*(1.-step(.115,p.y))*step(.025,p.x)*(1.-step(.36,p.x));
+ float liveDot=(1.-smoothstep(.007,.012,length((p-vec2(.045,.075))*vec2(3.48,1.))))*(.65+.35*sin(t*4.));
+ if(uLive>.5){a=max(a,lower*.77);col=mix(col,vec3(.015,.035,.08),lower);col=mix(col,vec3(1.,.22,.27),liveDot);a=max(a,liveDot);}
+ gl_FragColor=vec4(col,clamp(a,0.,.8));}`});
+ const screen=new T.Mesh(new T.PlaneGeometry(16.1,4.6),m);screen.position.copy(a.screen.position);screen.position.z+=.015;screen.renderOrder=2;screen.layers.disable(2);a.group.add(screen);
+  a.screenMotion=screen;a.screenMotionUniforms=u;
+ const label=document.createElement("canvas");label.width=512;label.height=64;
+ const c=label.getContext("2d");c.fillStyle="#f4f8ff";c.font="800 33px sans-serif";c.textBaseline="middle";c.fillText("LIVE  /  MC CAMERA",12,32);
+ const texture=new T.CanvasTexture(label);texture.colorSpace=T.SRGBColorSpace;
+ const live=new T.Mesh(new T.PlaneGeometry(4.8,.6),new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,toneMapped:false}));
+ live.position.copy(a.screen.position);live.position.x-=4.58;live.position.y-=1.95;live.position.z+=.028;live.renderOrder=3;live.visible=false;a.group.add(live);a.liveLabel=live;
+}
+function arenaScreenMotion(a,state,pulse){
+ const u=a.screenMotionUniforms;if(!u)return;
+ u.uTime.value=show2Now()/1000;u.uPulse.value=pulse;u.uLive.value=a.mcFeed?.active?1:0;u.uOpening.value=state==="ready"||state==="opening"?1:0;u.uAge.value=(show2Now()-(a.screenChangedAt||0))/1000;
 }
 function arenaBuildShowFx(){
  const a=V.arena,T=THREE,root=new T.Group();root.name="arena-show-fx";V.scene.add(root);
