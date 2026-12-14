@@ -6,3 +6,9 @@ const c=vm.createContext({});vm.runInContext(fs.readFileSync('students.js','utf8
 assert.ok(c.roster.every(s=>/^[A-Z' -]+$/.test(A.english(s.kana))));
 assert.equal(A.finaleEnvelope(-.1,.48),0);assert.ok(A.finaleEnvelope(.432,.48)>.99);assert.ok(A.finaleEnvelope(8*.48+.432,.48)>.99);assert.ok(A.finaleEnvelope(16,.48)<.001);
 console.log('Arena presentation: all roster kana romanize, English order, finale cue envelope PASS');
+assert.equal(A.stickPower(false,40,0,0,0,1,false),.8);
+assert.equal(A.stickPower(true,0,0,0,0,1,false),.8);
+assert.ok(A.stickPower(true,30,0,0,0,.5,false)>3);
+assert.ok(A.stickPower(true,30,1,1,1,1,true)>A.stickPower(true,30,1,1,1,1,false));
+assert.ok(A.stickPower(true,8,0,0,0,.5,false)<A.stickPower(true,30,0,0,0,.5,false));
+console.log('Arena sticks: smooth distance ramp, unchanged home intensity, finale boost PASS');

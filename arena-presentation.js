@@ -24,6 +24,11 @@ const ArenaPresentation=(()=>{
  }
  function english(kana){const p=String(kana||"").trim().split(/\s+/).filter(Boolean).map(romanize);return (p.length>1?[...p.slice(1),p[0]]:p).join(" ").toUpperCase();}
  function finaleEnvelope(age,beat){const b=Math.max(.25,beat),at=[.0,4,8,12,16,20,24],pulse=at.reduce((n,k)=>{const t=age-k*b;return Math.max(n,t<0?0:Math.sin(Math.PI*Math.min(1,t/(b*1.8))));},0);return Math.max(0,pulse);}
- return {romanize,english,finaleEnvelope};
+ // HDR intensity rises smoothly as the camera pulls away; keep the reading view unchanged.
+ function stickPower(wide,distance,pulse,wave,sectorWave,ambient,final){
+  const x=wide?Math.max(0,Math.min(1,(distance-2)/13)):0,q=x*x*(3-2*x);
+  return .8+pulse*.55+wave*sectorWave*2+q*(1.9+pulse*.9+ambient*.95+wave*sectorWave*.9+(final?.7:0));
+ }
+ return {romanize,english,finaleEnvelope,stickPower};
 })();
 if(typeof module!=="undefined")module.exports=ArenaPresentation;

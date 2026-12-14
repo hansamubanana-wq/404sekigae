@@ -93,11 +93,13 @@ function buildArena(){
   bodyMat=new T.MeshBasicMaterial({color:0xffffff});
  }
  const audienceMat=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false}),sectors=[];
+ // Dedicated stick geometry, still one instanced draw per visible sector.
+ const stickGeo=new T.BoxGeometry(1,1,1);
  if(CROWD_ENABLED)for(let i=0;i<12;i++)for(let band=0;band<2;band++){
   const people=layout.people.filter(p=>p.sector===i&&p.band===band);
   const bodies=people.map(p=>({...p,w:1,h:1,d:1,color:p.seed>.5?0x26334b:0x152138}));
-  const sticks=people.map(p=>({...p,x:p.x+.19,y:p.y+.67,w:.048,h:.27,d:.048,color:[0x669bff,0x95caff,0xb5a0ff][Math.floor(p.seed*3)]}));
-  const body=batch(bodies,bodyMat,silhouette,crowdRoot),stick=batch(sticks,audienceMat.clone(),geo,crowdRoot);
+  const sticks=people.map(p=>({...p,x:p.x+.19,y:p.y+.67,w:.064,h:.30,d:.064,color:[0x669bff,0x95caff,0xb5a0ff][Math.floor(p.seed*3)]}));
+  const body=batch(bodies,bodyMat,silhouette,crowdRoot),stick=batch(sticks,audienceMat.clone(),stickGeo,crowdRoot);
   body.name='arena-spectators-'+i+'-'+band;stick.name='arena-sticks-'+i+'-'+band;
   body.computeBoundingBox();stick.computeBoundingBox();const bounds=body.boundingBox.clone().union(stick.boundingBox);sectors.push({body,stick,bounds,count:people.length,angle:i/12*Math.PI*2,band});
  }
@@ -322,7 +324,13 @@ function arenaShowFxFrame(a,pulse){
  const final=f.finalAt!==null,fa=final?(now-f.finalAt)*TIME_SCALE/1000:0,beat=60/125;
  const wave=final?Math.max(.25,ArenaPresentation.finaleEnvelope(fa,beat)):Math.max(0,1-age/1.8);
  const tint=final?0xffcc74:BGM.playing?.name==="tension"?0xa398ff:0x8dc9ff;
- for(const s of a.sectors){if(!s.stick.visible)continue;const w=wave>0?Math.max(0,Math.cos(s.angle-(final?fa:age)*3.0-s.band*.9)):0;s.stick.material.color.setHex(tint).multiplyScalar(.8+pulse*.55+wave*w*2);}
+ const distance=a.wide?V.camera.position.distanceTo(V.homePos):0;
+ for(const s of a.sectors){
+  const w=wave>0?Math.max(0,Math.cos(s.angle-(final?fa:age)*3.0-s.band*.9)):0;
+  const ambient=.5+.5*Math.cos(s.angle-a.clock*1.8-s.band*.7);
+  const power=ArenaPresentation.stickPower(a.wide,distance,pulse,wave,w,ambient,final);
+  s.stick.material.color.setHex(tint).multiplyScalar(power);
+ }
  if(wave>0){a.railMat.color.setHex(tint).multiplyScalar(1+wave*.9);a.lampMat.color.setHex(tint).multiplyScalar(1+wave*1.3);}
  f.u.time.value=final?fa:0;
  const clock=final&&f.music&&f.music===BGM.playing&&SND.ctx?.state==="running"?audioOutputTime(SND.ctx)-f.music.playbackStart-f.audioStart:fa;const p=final?ArenaPresentation.finaleEnvelope(clock,beat):0;
