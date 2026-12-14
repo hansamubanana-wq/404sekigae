@@ -1,0 +1,3 @@
+const assert=require('node:assert/strict'),C=require('../mc-studio-core');
+for(const name of ['entrance','walk','wave','talk']){const p=C.preset(name);assert.ok(p.keys.length>=4);for(let t=0;t<=p.duration;t+=.03){const v=C.sample(p,t);assert.ok(Object.values(v.pose).every(Number.isFinite));}}
+let p=C.preset('wave');p=C.setKey(p,1.5,{pose:{gesture:.5},bones:{head:[12,24,0]}});assert.equal(C.sample(p,1.5).pose.gesture,.5);assert.equal(C.sample(p,1.5).bones.head[1],24);assert.equal(C.sample(p,.65).bones.head,undefined);assert.deepEqual(C.normalize(JSON.parse(JSON.stringify(p))),p);assert.throws(()=>C.normalize({}));console.log('MC Studio core PASS');

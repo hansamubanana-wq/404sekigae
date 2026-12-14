@@ -1,0 +1,7 @@
+# MC STUDIO v1
+Standalone character editor: /mc-studio.html. No student roster, seat changes, or live show side effects.
+- mc-studio-core.js: validated JSON project, channels, per-joint rotation offsets, eased timeline sampling, motion presets.
+- mc-studio-engine.js: Three.js viewport, current MC procedural pose functions, local embedded GLB/glTF loader, skeleton visualization, imported clip sampling, material lighting preview, clipping below stage.
+- mc-studio.js: editing UI, timeline, saved keys, undo, localStorage save, JSON export/import.
+Start with a preset, scrub to a time, edit sliders/rotation offsets and record a key. Play to preview. Import the GLB locally; exported JSON contains motion data only, not the GLB. Reload the same asset for matching joint names. The current MC supports procedural mouth/gesture/walk channels; GLB models use their own animation clips and joint offsets. No automatic retargeting, rigging, phoneme lip sync, mesh sculpting, or live-production application yet. Use the same asset on subsequent editing sessions.
+Verification: core regression; Chrome browser real model preview, key creation, undo, playback, existing skinned GLB (45 bones / 3 clips), skeleton display, local model upload, local save. No iPad/editor FPS guarantee.
