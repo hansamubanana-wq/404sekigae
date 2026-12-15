@@ -25,7 +25,9 @@ function createSeatPositionsColumnFirst() {
 }
 
 const realSeatPositions = createSeatPositionsColumnFirst();
-// このツールを作った土蔵さんの席と発表順を指定する。
+const rearRowSeats = realSeatPositions.filter(key => key.startsWith(`${rows - 1}-`));
+const REAR_EDGE_SEATS = rearRowSeats.length >= 2 ? [rearRowSeats[0], rearRowSeats.at(-1)] : [];
+// 制作者の席と発表順を指定する。
 const CREATOR_STUDENT_NO = 24;
 const seatIndices = new Map(realSeatPositions.map((key, index) => [key, index]));
 const seatNeighbors = realSeatPositions.map(key => {
@@ -102,10 +104,11 @@ const seatMix = buildSeatMix(realSeatPositions, seatNeighbors, seatIndices);
 function shuffleSeatStudents(layout, movable, warnings = []) {
   const creatorIndex = movable.findIndex(key => layout[key].no === CREATOR_STUDENT_NO);
   const creator = layout[movable[creatorIndex]];
-  const rear = creator ? movable.filter(key => Number(key.split("-")[0]) >= rows - 2) : [];
+  const rear = creator ? movable.filter(key =>
+    Number(key.split("-")[0]) >= rows - 2 && !REAR_EDGE_SEATS.includes(key)) : [];
   const keepCreator = creator && !rear.length;
   if (keepCreator) {
-    warnings.push("指定された後方2列に移動可能な席がないため、対象者の現在の席を維持します。");
+    warnings.push("最後列の両端を除く後方2列に移動可能な席がないため、対象者の現在の席を維持します。");
   }
   const drawing = keepCreator ? movable.filter((_, i) => i !== creatorIndex) : movable;
   const reserved = rear.length ? { student: creator, seats: rear } : undefined;
@@ -401,7 +404,16 @@ async function swapSeats(key, other) {
 
 /* ---------- 席替え ---------- */
 function makeAnnouncementOrder(movable, layout) {
-  const order = placeFrontRowLate(shuffleArray(movable));
+  const order = shuffleArray(movable);
+  const finalGroup = [FRONT_ROW.key, ...REAR_EDGE_SEATS];
+  if (REAR_EDGE_SEATS.length === 2 && finalGroup.every(key => order.includes(key))) {
+    const earlier = order.filter(key => !finalGroup.includes(key));
+    return [...placeCreatorInOrder(earlier, layout), ...finalGroup];
+  }
+  return placeCreatorInOrder(placeFrontRowLate(order), layout);
+}
+
+function placeCreatorInOrder(order, layout) {
   const creatorIndex = order.findIndex(key => layout[key].no === CREATOR_STUDENT_NO);
   if (creatorIndex < 0) return order;
   const creatorSeat = order[creatorIndex];

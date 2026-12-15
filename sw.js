@@ -1,8 +1,9 @@
 // オフラインでも開けるようにするキャッシュ
 // ・このサイトのファイル: ネットを優先 (更新がすぐ反映される)。つながらないときはキャッシュ
 // ・three.js やフォントなど外部のファイル: キャッシュを優先
-const CACHE = "sekigae-v86";
-// 音声はアプリが必要なタイミングで読み込むので、事前キャッシュには含めない。
+const CACHE = "sekigae-v109";
+const VAULT_VIDEO = "media/vault/vault-reveal-v3.mp4?v=4";
+// 金庫演出は動画とパーティーの声をまとめて事前キャッシュする。
 const CORE = [
   "./", "index.html", "style.css", "students.js", "seat-mix.js", "sound.js", "app.js", "stage-arch.js", "dj-booth.js", "finale-fx.js", "render-budget.js", "world.js", "models.js", "mc-model.js", "mc-suit.js", "mc.js", "groove.js", "extras.js", "frontrow.js", "pair.js", "show.js",
   "vendor/three/build/three.core.min.js",
@@ -23,6 +24,9 @@ const CORE = [
   "vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
   "director.html", "director.css", "director-core.js", "director.js", "director-main-plan.js", "director-tension-plan.js", "director-finale-plan.js", "director-kinetic.js", "director-effects.js", "director-preview.js", "director-accent-map.js", "director-live.js", "arena-presentation.js", "arena.js", "crowd.js", "show2.js", "show2.css", "control.html", "control.js",
   "sounds/_list.json", "manifest.webmanifest", "icons/favicon.ico", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
+  "vault-party.js", "vault-choreo.js", "vault-closeup.js", "desk-vault.js", VAULT_VIDEO, "media/vault-last.webp",
+  "media/vault/voice/party-bgm.m4a", "media/vault/voice/caught-bgm.m4a",
+  ...["mc1", "mc2", "man1", "mc3", "woman1", "mc6", "mc4", "mc5"].map(name => `media/vault/voice/${name}.wav`),
 ];
 
 self.addEventListener("install", e => {
@@ -40,6 +44,11 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET") return;
+  // frontRowPrepare は全体を取得して Blob URL にするので、完全な動画をキャッシュから渡す。
+  if (!req.headers.has("range") && req.url === new URL(VAULT_VIDEO, self.registration.scope).href) {
+    e.respondWith(caches.open(CACHE).then(cache => cache.match(req)).then(hit => hit || fetch(req)));
+    return;
+  }
   // 動画は部分読み込み (Range) で届くので、キャッシュを通さずそのままネットから
   if (req.headers.has("range") || /\.(mp4|webm|mov)(\?|$)/.test(req.url)) return;
   const sameOrigin = new URL(req.url).origin === location.origin;

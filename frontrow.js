@@ -2,15 +2,22 @@
 // 最前列中央の発表: 前振り → 金庫動画 → 締め → 名前カードの着地
 const FRONT_ROW = {
   key: `0-${(cols - 1) / 2}`,  // 最前列 (教卓側の1列目) の中央の席
-  src: "media/vault/vault-reveal.mp4?v=2",  // 動画を差し替えたら v を上げる
-  duration: 24.156,
-  nameAt: Infinity,           // reveal only after the video finishes
+  src: "media/vault/vault-reveal-v3.mp4?v=4",
+  still: "media/vault-last.webp",
+  duration: 36.6,
   nameX: .505,
-  nameY: .455,
+  nameY: .285,
   nameMaxWidth: .72,
   nameSize: .15,
   nameFade: .45,
-  cues: [],
+  subtitles: [
+    [.3, 6.8, "語り", "どんな金庫でも開けてしまう男が、いるという。"],
+    [7, 12.4, "女性", "力を貸して。最前列中央の名前が、金庫の中にあるの。"],
+    [13, 15.2, "名人", "任せろ。"],
+    [19, 21, "女性", "来てくれたのね。"],
+    [21.6, 23.6, "名人", "仕事は断らない。"],
+    [33.2, 34.6, "女性", "わぁ…"],
+  ].map(([at, end, speaker, text]) => ({ at, end, speaker, text })),
   fromLast: 3,                // 発表の順番: 最後の3人の中に入れる
   waitTimeout: 25000,         // 再生開始やバッファ待ちの制限時間 (ミリ秒)
   endHold: 2600,              // 終了画面を見せておく時間 (ミリ秒)
@@ -26,7 +33,16 @@ function frontRowDom() {
   root.className = "frontrow";
   root.hidden = true;
   root.innerHTML = `
-    <video class="fr-video" playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback></video>
+    <div class="fr-frame">
+      <div class="fr-picture">
+        <video class="fr-video" playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback></video>
+        <img class="fr-still fr-video" alt="" hidden>
+        <div class="fr-stage"></div>
+      </div>
+      <div class="fr-stage fr-render-layer"></div>
+      <div class="fr-shock" aria-hidden="true"></div>
+    </div>
+    <div class="fr-overlay"></div>
     <div class="fr-screen"><div class="fr-name" aria-live="polite"></div></div>
     <div class="fr-panel" hidden>
       <p class="fr-status" role="status"></p>
@@ -36,9 +52,18 @@ function frontRowDom() {
   const iris = document.createElement("div");
   iris.className = "fr-iris";
   iris.hidden = true;
+  const overlay = root.querySelector(".fr-overlay");
+  const box = document.querySelector("#mcIntro .mc-subtitles").cloneNode(true);
+  box.hidden = true;
+  overlay.append(box);
+  const caption = mcCaptionParts(box);
   document.body.append(root, iris);
   FR = {
     root, iris, video: root.querySelector(".fr-video"), name: root.querySelector(".fr-name"),
+    still: root.querySelector(".fr-still"), overlay,
+    frame: root.querySelector(".fr-frame"), stage: root.querySelector(".fr-stage"),
+    renderLayer: root.querySelector(".fr-render-layer"),
+    caption, subtitle: caption.currentText,
     screen: root.querySelector(".fr-screen"),
     panel: root.querySelector(".fr-panel"), status: root.querySelector(".fr-status"),
     retry: root.querySelector(".fr-retry"), skip: root.querySelector(".fr-skip"), active: false,
@@ -77,7 +102,8 @@ function placeFrontRowLate(order) {
 
 // 起動時に動画の読み込みを始めておく
 function frontRowPreload() {
-  const v = frontRowDom().video;
+  const { video: v, still } = frontRowDom();
+  if (!still.hasAttribute("src")) still.src = FRONT_ROW.still;
   v.preload = "auto";
   if (v.getAttribute("src") !== frontRowSource) v.src = frontRowSource;
   return v;
@@ -140,8 +166,8 @@ function frontRowPrime(movable) {
 
 // 映像が実際に映っている矩形 (黒帯を除く)
 function frontRowRect() {
-  const { video } = FR;
-  const box = video.getBoundingClientRect();
+  const { root, video } = FR;
+  const box = root.getBoundingClientRect();
   const ar = (video.videoWidth && video.videoHeight) ? video.videoWidth / video.videoHeight : 16 / 9;
   let w = box.width, h = box.width / ar;
   if (h > box.height) { h = box.height; w = h * ar; }
@@ -160,8 +186,52 @@ function frontRowLayoutName() {
   if (name.scrollWidth > maxWidth) name.style.fontSize = `${size * maxWidth / name.scrollWidth}px`;
 }
 
-function frontRowSyncName(t) {
-  FR.name.classList.toggle("on", t >= FRONT_ROW.nameAt);
+function frontRowSubtitle(cue, time = 0) {
+  if (!cue?.text) cue = null;
+  const caption = FR.caption;
+  const { box, previous, current, previousText, currentText, previousSpeaker, currentSpeaker } = caption;
+  if (cue && caption.cue !== cue) {
+    previousText.textContent = currentText.textContent;
+    previousSpeaker.textContent = currentSpeaker.textContent;
+    currentText.textContent = cue.text;
+    currentSpeaker.textContent = cue.speaker;
+    caption.cue = cue;
+  }
+  mcShowCaption(time, cue, !previousText.textContent, cue?.end, previous, current, box);
+}
+
+function frontRowShock(amount = 0, zoom = 1, lines = false, origin = null) {
+  const { frame } = FR;
+  const zoomed = zoom > 1.0005;
+  frame.classList.toggle("is-zoomed", zoomed);
+  frame.classList.toggle("is-shocked", amount > 0);
+  if (zoomed) frame.style.setProperty("--fr-zoom", zoom);
+  if (zoomed && origin) {
+    const { left, top, width, height } = frontRowRect();
+    frame.style.setProperty("--fr-zoom-origin", `${left + width * origin.x}px ${top + height * origin.y}px`);
+  } else if (frame.style.getPropertyValue("--fr-zoom-origin")) {
+    frame.style.removeProperty("--fr-zoom-origin");
+  }
+  if (!amount) return;
+  frame.style.setProperty("--fr-shock", amount);
+  frame.style.setProperty("--fr-lines", Number(lines));
+  frame.style.setProperty("--fr-shock-brightness", 1 - .24 * amount);
+}
+
+function frontRowLayout() {
+  const { left, top, width, height } = frontRowRect();
+  const box = {
+    left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`,
+  };
+  Object.assign(FR.overlay.style, box);
+  Object.assign(FR.stage.style, box);
+  Object.assign(FR.renderLayer.style, box);
+  const { frame, root } = FR;
+  FR.overlay.classList.toggle("has-caption-space", root.clientHeight - top - height >= .30 * height + 24);
+  frame.style.setProperty("--fr-shock-origin", `${left + width * .503}px ${top + height * .39}px`);
+  frame.style.setProperty("--fr-clip", `${top}px ${Math.max(0, root.clientWidth - left - width)}px ${Math.max(0, root.clientHeight - top - height)}px ${left}px`);
+  FR.party?.resize(width, height);
+  frontRowLayoutName();
 }
 
 /* ---------- 丸くすぼまる暗転 (アイリス) ---------- */
@@ -236,8 +306,6 @@ function playFrontRow(student) {
     let finished = false, waitingForTap = false, triedByTap = false, attempt = 0;
     let waitTimer = 0, loadingTimer = 0, recoveryTimer = 0, raf = 0, vfc = 0;
     const on = [];
-    const playedCues = new Set();
-    let previousTime = -Infinity;
     const listen = (el, ev, fn) => { el.addEventListener(ev, fn); on.push([el, ev, fn]); };
 
     const clearWait = () => {
@@ -271,6 +339,7 @@ function playFrontRow(student) {
       clearWait();
       frontRowReport(stage, error);
       v.pause();
+      frontRowSubtitle();
       showPanel("動画を再生できませんでした", true);
       if(!DEV_UI){if(triedByTap){showPanel("映像なしで発表を続けます");recoveryTimer=setTimeout(()=>finish("failed"),1800);}else recoveryTimer=setTimeout(()=>finish("failed"),15000);}
     };
@@ -306,17 +375,11 @@ function playFrontRow(student) {
     d.root.classList.remove("on", "out");
     d.root.hidden = false;
     V.renderHold = true;   // 裏の3Dを止めて動画を滑らかに
-    frontRowLayoutName();
+    frontRowLayout();
 
     const syncPlayback = t => {
       if (v.seeking || waitingForTap) return;
-      frontRowSyncName(t);
-      FRONT_ROW.cues.forEach(({ t: at, sfx: sound, vol, rate }, i) => {
-        if (at > t || at <= previousTime || playedCues.has(i)) return;
-        playedCues.add(i);
-        sfx(sound, { vol, rate });
-      });
-      previousTime = t;
+      frontRowSubtitle(FRONT_ROW.subtitles.find(cue => t >= cue.at && t < cue.end), t);
     };
 
     // 表示されたコマの再生時刻を使う。未対応のブラウザでは currentTime で同期する。
@@ -333,11 +396,7 @@ function playFrontRow(student) {
       };
       raf = requestAnimationFrame(tick);
     }
-    listen(v, "seeked", () => {
-      // 先へ飛ばした区間の音はまとめて鳴らさず、再生済みの音も保持する。
-      previousTime = v.currentTime === 0 ? -Infinity : v.currentTime;
-      frontRowSyncName(v.currentTime);
-    });
+    listen(v, "seeked", () => syncPlayback(v.currentTime));
 
     listen(d.retry, "click", () => start(true));
     if(d.skip)listen(d.skip, "click", () => {
@@ -355,49 +414,52 @@ function playFrontRow(student) {
       d.panel.hidden = true;
       d.root.classList.add("on");
     });
-    listen(v, "loadedmetadata", frontRowLayoutName);
-    listen(window, "resize", frontRowLayoutName);
+    listen(v, "loadedmetadata", frontRowLayout);
     listen(v, "ended", () => {
-      syncPlayback(Number.isFinite(v.duration) ? v.duration : FRONT_ROW.duration);
+      // 最終フレームの複製を重ね、終了時に映像面を消す端末でも同じ絵を維持する。
+      if (d.still.complete && d.still.naturalWidth) d.still.hidden = false;
+      d.party?.begin();
+      frontRowSubtitle();
       finish("done");
     });
 
     try {
       if (v.readyState > 0) v.currentTime = 0;
     } catch (error) { frontRowReport("再生位置を戻せませんでした", error); }
-    frontRowSyncName(0);
+    frontRowSubtitle();
     start();
   });
 }
 
-async function frontRowReveal(student) {
+function frontRowReveal(student, onCard = false) {
   const d = frontRowDom();
-  // Hold the actual last video frame and overlay the live lottery result.
-  for (let n = 3; n >= 1; n--) {
-    d.name.classList.remove("on");
-    d.name.textContent = String(n);
-    frontRowLayoutName();
-    void d.name.offsetWidth;
-    d.name.classList.add("on");
-    sfx("heart", { vol: .65, rate: 1.1 });
-    await sleep(1000);
-  }
   d.name.classList.remove("on");
+  d.name.classList.toggle("on-card", onCard);
   d.name.textContent = student.name;
-  frontRowLayoutName();
+  if (!onCard) frontRowLayoutName();
   void d.name.offsetWidth;
   d.name.classList.add("on");
-  sfx("chime", { vol: .9 });
-  sfx("magic", { vol: .7 });
+  if (!onCard) {
+    sfx("chime", { vol: .9 });
+    sfx("magic", { vol: .7 });
+  }
 }
 
 function frontRowClose(ms = 0) {
   const d = frontRowDom();
+  d.root.style.setProperty("--fr-out", `${ms}ms`);
   d.root.classList.add("out");
   return sleep(ms).then(() => {
     d.root.hidden = true;
+    d.party?.dispose();
+    d.party = null;
+    d.still.hidden = true;
+    frontRowShock();
+    frontRowSubtitle();
+    d.caption.cue = null;
+    d.caption.previousText.textContent = d.caption.currentText.textContent = "";
     d.root.classList.remove("on", "out");
-    d.name.classList.remove("on");
+    d.name.classList.remove("on", "on-card");
     d.name.textContent = "";
     d.status.textContent = "";
     d.panel.hidden = true;
@@ -446,16 +508,51 @@ async function announceFrontRow(key, others = [], { finalRound = true, beatSync 
     preview.splice(creatorIndex, 0, creator);
   }
   await showRemaining(preview, beatSync);
+  const d = frontRowDom();
+  try { d.party = prepareVaultParty(d.stage, s); }
+  catch (error) { frontRowReport("司会者パーティーを準備できませんでした", error); }
   const at = await frontRowIntro(key, beatSync);
   let result = "failed";
+  const landing = { intro: "pop", travel: "dive", frontRowImpact: true, frontRowFinalRound: finalRound };
+  let handoff;
   stopMcReaction(); // the film owns the voice channel
   bgmDuck(true);
+  const resize = new ResizeObserver(frontRowLayout);
+  resize.observe(d.video);
   try {
     result = await playFrontRow(s);
-    if (result === "done") await frontRowReveal(s);
+    if (result === "done") {
+      let onCard = false;
+      try {
+        if (d.party) {
+          await d.party.play(() => frontRowReveal(s, true));
+          V.camOffset.set(0, 0, 0);
+          handoff = d.party.take();
+          onCard = true;
+        }
+      }
+      catch (error) {
+        frontRowReport("司会者パーティーをスキップ", error);
+        d.party?.dispose();
+        d.party = null;
+        frontRowShock();
+      }
+      frontRowSubtitle();
+      if (!onCard) frontRowReveal(s);
+    }
   } catch (error) { frontRowReport("動画の準備に失敗", error); }
   finally { bgmDuck(false); }
-  if (result === "done") {
+  if (handoff) {
+    V.renderHold = false;
+    V.uniforms.uDim.value = 1;
+    d.iris.hidden = true;
+    letterbox(false);
+    spotFocus(null, 650);
+    await Promise.all([
+      frontRowClose(0),
+      announcePair([{ s, key }], { ...landing, vaultHandoff: handoff }),
+    ]);
+  } else if (result === "done") {
     await sleep(FRONT_ROW.endHold);   // 名前の出た終了画面を少し見せる
     await frontRowClose(1200);        // ゆっくり暗転
     await frontRowOutro(key, at);
@@ -470,7 +567,8 @@ async function announceFrontRow(key, others = [], { finalRound = true, beatSync 
     spotFocus(null, 500);
     await dolly(0, null, 500);
   }
-  await announcePair([{ s, key }], { intro: "pop", travel: "dive", frontRowImpact: true, frontRowFinalRound: finalRound });
+  resize.disconnect();
+  if (!handoff) await announcePair([{ s, key }], landing);
   crowdAudioMode('normal'); // special atmosphere ends after the central seat lands
   // 残りの2人は短い演出で一気に
   if (others.length) {

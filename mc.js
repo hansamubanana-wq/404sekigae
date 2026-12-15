@@ -79,14 +79,14 @@ function mcReactionAllowed(show,name,now){
 let mcHost = null;
 let mcShow = null;
 
-async function decodeMcVoice(ctx, path) {
+async function decodeMcVoice(ctx, path, signal, optional = false) {
   if (!ctx) return null;
   try {
-    const response = await fetch(path);
+    const response = await fetch(path, { signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return await ctx.decodeAudioData(await response.arrayBuffer());
   } catch (error) {
-    console.warn(`司会者の声を読み込めませんでした (${path})`, error);
+    if (!optional && !signal?.aborted) console.warn(`司会者の声を読み込めませんでした (${path})`, error);
     return null;
   }
 }
@@ -340,6 +340,16 @@ async function warmUpMc(host) {
   }
 }
 
+function mcCaptionParts(box) {
+  const previous = box.querySelector(".mc-previous");
+  const current = box.querySelector(".mc-current");
+  return {
+    box, previous, current,
+    previousText: previous.querySelector(".mc-text"), currentText: current.querySelector(".mc-text"),
+    previousSpeaker: previous.querySelector(".mc-speaker"), currentSpeaker: current.querySelector(".mc-speaker"),
+  };
+}
+
 function mcShowCaption(t, cue, first, end, previous, current, box) {
   if (!cue) {
     box.hidden = true;
@@ -392,11 +402,8 @@ async function playMcIntro(unlocked) {
 
   const ui = document.getElementById("mcIntro");
   const skip = ui.querySelector(".mc-skip");
-  const subtitles = ui.querySelector(".mc-subtitles");
-  const previous = ui.querySelector(".mc-previous");
-  const current = ui.querySelector(".mc-current");
-  const previousText = previous.querySelector(".mc-text");
-  const currentText = current.querySelector(".mc-text");
+  const { box: subtitles, previous, current, previousText, currentText } =
+    mcCaptionParts(ui.querySelector(".mc-subtitles"));
   // Always play the complete MC introduction for a full seat shuffle.
   const short = false;
   const offset = short ? MC_SHORT_AT : 0;

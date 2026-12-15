@@ -103,6 +103,13 @@ function playSfxBuffer(buf, o = {}) {
   const g = ctx.createGain();
   g.gain.value = (o.vol ?? 1) * SFX_VOLUME;
   let node = src.connect(g);
+  if (o.lowpass) {
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = o.lowpass;
+    filter.Q.value = .55;
+    node = node.connect(filter);
+  }
   if (o.pan && ctx.createStereoPanner) {
     const p = ctx.createStereoPanner();
     p.pan.value = Math.max(-1, Math.min(1, o.pan));
@@ -111,7 +118,9 @@ function playSfxBuffer(buf, o = {}) {
   node.connect(SND.master);
   src.onended = () => { src.disconnect(); g.disconnect(); if (node !== g) node.disconnect(); };
   const t0 = o.at ?? ctx.currentTime + (o.delay || 0);
-  src.start(t0);
+  const offset = o.offset ?? 0;
+  if (o.duration === undefined) src.start(t0, offset);
+  else src.start(t0, offset, o.duration);
   return {
     stop(fade = .3) {
       try {

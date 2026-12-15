@@ -11,7 +11,7 @@ let failStorage = false, soundCount = 0;
 const ctx = vm.createContext({
   console: { warn() {}, error() {} },
   Intl, URLSearchParams, location: { search: "" },
-  FRONT_ROW: { key: "0-3" },
+  DEV_UI: false,
   document: { getElementById: id => id === "appNotice" ? notices : {
     classList: { add: c => classes.add(c), remove: c => classes.delete(c) }
   }},
@@ -24,9 +24,57 @@ const ctx = vm.createContext({
 const run = code => vm.runInContext(code, ctx);
 run(load("students.js"));
 run(load("seat-mix.js"));
+run(load("frontrow.js"));
+run(load("pair.js"));
+run(load("director-live.js"));
 const app = load("app.js").split("/* ---------- \u8d77\u52d5 ---------- */")[0];
 assert.ok(app.length < load("app.js").length);
 run(app);
+const specialRound = run(`(() => {
+  const base = createInitialSeats();
+  const savedRandom = Math.random;
+  Math.random = () => .999;
+  try {
+    const full = makeAnnouncementOrder(realSeatPositions, base);
+    const partial = makeAnnouncementOrder(["5-5", "0-3", "5-1", "0-2", "0-4", "3-2"], base);
+    const missingEnd = makeAnnouncementOrder(["5-1", "0-3", "2-1", "2-3", "4-4"], base);
+    const withoutFront = makeAnnouncementOrder(["5-1", "2-1", "5-5", "2-3", "4-4"], base);
+    const round = order => (DirectorTiming.rounds(order, FRONT_ROW.key) || makeRounds(order)).at(-1);
+    const creatorKey = Object.keys(base).find(key => base[key].no === CREATOR_STUDENT_NO);
+    const draw = (movable, layout = base) => {
+      const warnings = [];
+      const result = shuffleSeatStudents(layout, movable, warnings);
+      return {
+        creatorSeat: movable[result.findIndex(student => student.no === CREATOR_STUDENT_NO)],
+        warned: warnings.some(message => message.includes("現在の席を維持")),
+      };
+    };
+    const olderLayout = { ...base, [creatorKey]: base["5-1"], "5-1": base[creatorKey] };
+    return {
+      fullRound: round(full), creatorOrder: full.indexOf(creatorKey),
+      uniqueSeats: new Set(full).size === realSeatPositions.length && full.length === realSeatPositions.length,
+      partialRound: round(partial), missingEndRound: round(missingEnd), withoutFrontRound: round(withoutFront),
+      eligible: draw([creatorKey, "5-1", "5-5", "4-3"]),
+      endsOnly: draw([creatorKey, "5-1", "5-5"]),
+      alreadyAtEnd: draw(["5-1", "5-5"], olderLayout),
+      creatorKey,
+    };
+  } finally {
+    Math.random = savedRandom;
+  }
+})()`);
+assert.deepEqual(Array.from(specialRound.fullRound), ["0-3", "5-1", "5-5"], "full draw saves both rear end seats for the final round");
+assert.deepEqual(Array.from(specialRound.partialRound), ["0-3", "5-1", "5-5"], "partial draw uses both ends when available");
+assert.deepEqual(Array.from(specialRound.missingEndRound), ["0-3", "2-3", "4-4"], "a missing end seat uses the existing selection");
+assert.deepEqual(Array.from(specialRound.withoutFrontRound), ["4-4"], "a fixed front seat uses the existing round grouping");
+assert.ok(specialRound.uniqueSeats);
+assert.ok(specialRound.creatorOrder >= 8 && specialRound.creatorOrder <= 10);
+assert.equal(specialRound.eligible.creatorSeat, "4-3", "creator can use a non-end seat in the last two rows");
+assert.equal(specialRound.endsOnly.creatorSeat, specialRound.creatorKey, "creator keeps their seat when only the two ends are available");
+assert.ok(specialRound.endsOnly.warned);
+assert.equal(specialRound.alreadyAtEnd.creatorSeat, "5-1", "an existing end seat is kept when the creator has no eligible move");
+assert.ok(specialRound.alreadyAtEnd.warned);
+console.log("Final-round seat and creator reservation checks passed.");
 const outcome = run(`(() => {
   let seed = 982137;
   Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
@@ -43,9 +91,10 @@ const outcome = run(`(() => {
         result.some(s => !movable.some(k => base[k] === s))) throw Error("invalid assignment");
     if (movable.includes(FRONT_ROW.key) && result[movable.indexOf(FRONT_ROW.key)].gender !== "boy") throw Error("front-seat condition");
     const creator = movable.find(k => base[k].no === CREATOR_STUDENT_NO);
-    if (creator && movable.some(k => Number(k.split("-")[0]) >= rows - 2)) {
+    if (creator) {
       const pos = movable[result.findIndex(s => s.no === CREATOR_STUDENT_NO)];
-      if (Number(pos.split("-")[0]) < rows - 2) throw Error("reserved-seat condition");
+      const eligible = key => Number(key.split("-")[0]) >= rows - 2 && key !== "5-1" && key !== "5-5";
+      if (movable.some(eligible) ? !eligible(pos) : pos !== creator) throw Error("reserved-seat condition");
     }
     if (warnings.length) counts.fallback++;
     counts[t < 250 ? "full" : "partial"]++;

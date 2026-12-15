@@ -197,6 +197,8 @@ function buildMcModel(mergeGeometries) {
     [mitten.translate(handleX,0,0),skin],
     bulb(handleX + .050 * Math.sin(curlEnd),-.004,.050 * Math.cos(curlEnd),.021,.058,.018,skin),
     ...finger([[-.024,.020,-.024],[.007,.039,-.044],[.040,.054,-.047],[.056,.077,-.045]],.017,thumb),
+  ]);
+  arms[0].mic = pack(arms[0].palm, [
     [new THREE.CylinderGeometry(.027,.023,.223,12).translate(handleX,.010,0),0x252840],
     [new THREE.CylinderGeometry(.041,.034,.021,12).translate(handleX,.117,0),0x7d89ae],
     bulb(handleX,.150,0,.052,.054,.052,0xbdc4d1),
@@ -391,7 +393,7 @@ function mcWalkCurve(samples, phase, loop = false) {
 }
 
 function poseMcFeet(host, t, stride) {
-  const { actor, legs, up, down, axis, bend, elbow, inverseHip, footRotation } = host;
+  const { actor, legs, up } = host;
   const upper = .326, lower = .335, legLength = upper + lower;
   const stand = ease.inOut(clamp01((t - MC_LAST_STEP) / (MC_WALK_END - MC_LAST_STEP)));
   let hipHeight = lerp(.786 + (mcWalkCurve(MC_WALK_HIPS, stride, true) - .85) * .032, .791, stand);
@@ -417,21 +419,25 @@ function poseMcFeet(host, t, stride) {
     const span = Math.hypot(leg.ankle.x - leg.hip.position.x, leg.ankle.z);
     hipHeight = Math.min(hipHeight, leg.ankle.y + Math.sqrt(Math.max(0, (legLength - .001) ** 2 - span ** 2)));
   }
-  for (const { hip, knee, foot, ankle, footYaw, footPitch } of legs) {
-    hip.position.y = hipHeight;
-    axis.subVectors(ankle, hip.position);
-    const length = Math.min(legLength - .0001, axis.length());
-    axis.normalize();
-    bend.set(0, 0, 1).addScaledVector(axis, -axis.z).normalize();
-    const along = (upper ** 2 + length ** 2 - lower ** 2) / (2 * length);
-    elbow.copy(hip.position).addScaledVector(axis, along).addScaledVector(bend, Math.sqrt(Math.max(0, upper ** 2 - along ** 2)));
-    hip.quaternion.setFromUnitVectors(down, axis.subVectors(elbow, hip.position).normalize());
-    inverseHip.copy(hip.quaternion).invert();
-    knee.quaternion.setFromUnitVectors(down, axis.subVectors(ankle, elbow).normalize().applyQuaternion(inverseHip));
-    footRotation.setFromAxisAngle(up, footYaw).multiply(host.footPitch.setFromAxisAngle(host.right, footPitch));
-    foot.quaternion.copy(knee.quaternion).invert().multiply(inverseHip).multiply(footRotation);
-  }
+  for (const leg of legs) placeMcLeg(host, leg, hipHeight);
   return hipHeight - .791;
+}
+
+function placeMcLeg(host, { hip, knee, foot, ankle, footYaw, footPitch }, hipHeight) {
+  const { axis, bend, elbow, down, inverseHip, footRotation, up } = host;
+  const upper = .326, lower = .335;
+  hip.position.y = hipHeight;
+  axis.subVectors(ankle, hip.position);
+  const length = Math.min(upper + lower - .0001, Math.max(.001, axis.length()));
+  axis.normalize();
+  bend.set(0, 0, 1).addScaledVector(axis, -axis.z).normalize();
+  const along = (upper ** 2 + length ** 2 - lower ** 2) / (2 * length);
+  elbow.copy(hip.position).addScaledVector(axis, along).addScaledVector(bend, Math.sqrt(Math.max(0, upper ** 2 - along ** 2)));
+  hip.quaternion.setFromUnitVectors(down, axis.subVectors(elbow, hip.position).normalize());
+  inverseHip.copy(hip.quaternion).invert();
+  knee.quaternion.setFromUnitVectors(down, axis.subVectors(ankle, elbow).normalize().applyQuaternion(inverseHip));
+  footRotation.setFromAxisAngle(up, footYaw).multiply(host.footPitch.setFromAxisAngle(host.right, footPitch));
+  foot.quaternion.copy(knee.quaternion).invert().multiply(inverseHip).multiply(footRotation);
 }
 
 function poseMc(host, t, walkTime, walking, voice, cameraAngle = 0, musicHit = 0, musicMic = 0, anticipation = 0, scan = 0, time = 0, phrase = 0) {

@@ -24,6 +24,12 @@ function camGo(pose, ms, e = ease.inOut) {
     CAM.quat = V.camera.quaternion.clone();
     V.camRig = () => { V.camera.position.copy(CAM.pos); V.camera.quaternion.copy(CAM.quat); };
   }
+  if (ms === 0) {
+    CAM.pos.copy(pose.pos);
+    CAM.quat.copy(pose.quat);
+    V.camRig();
+    return Promise.resolve();
+  }
   const from = { pos: CAM.pos.clone(), quat: CAM.quat.clone() };
   return tween(ms, t => { CAM.pos.lerpVectors(from.pos, pose.pos, t); CAM.quat.slerpQuaternions(from.quat, pose.quat, t); }, e);
 }
@@ -42,6 +48,7 @@ function buildPairCard() {
   const rim = new THREE.Mesh(src.rim.geometry, new THREE.MeshBasicMaterial({ transparent: true }));
   const front = makeCardFront(src.front.geometry);
   front.position.z = .034;
+  g.userData.front = front;
   const back = new THREE.Mesh(src.back.geometry, new THREE.MeshBasicMaterial({ map: V.tex.back, transparent: true }));
   back.rotation.y = Math.PI;
   back.position.z = -.034;
@@ -273,6 +280,92 @@ async function frontRowLandingImpact(key, finalRound) {
   } finally {
     rig.visible = false;
   }
+}
+
+const VAULT_ARENA_FLIGHT_MS = 3200;
+
+async function flyVaultCard(g, { s, key }, finalRound) {
+  const toWorld = V.seat[key].pivot.getWorldPosition(v3());
+  const landingShot = camPoseLook(toWorld.clone().add(v3(0, 3.1, 6.9)), toWorld.clone().add(v3(0, .42, 0)));
+  const sweep = V.arena ? arenaPose("sweep") :
+    camPoseLook(toWorld.clone().add(v3(-6, 9, 13)), toWorld);
+  const wide = V.arena ? arenaPose("wide") : { pos: V.homePos, quat: V.homeQuat };
+  // The opening uses sweep, wide, then the reading pose. Bend the return down to the desk.
+  const track = new THREE.CubicBezierCurve3(sweep.pos,
+    sweep.pos.clone().lerp(wide.pos, .28).lerp(V.homePos, .32),
+    V.homePos.clone().lerp(landingShot.pos, .42), landingShot.pos);
+  const stopAt = .79;
+  const eye = v3();
+  const view = new THREE.Quaternion();
+  const worldToStageRotation = V.stage.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const landedRotation = new THREE.Quaternion();
+  const cardTilt = new THREE.Quaternion();
+  const forward = v3(0, 0, 1);
+  const bankedView = new THREE.Quaternion();
+  function sampleFlight(t, point) {
+    const p = 1 - (1 - clamp01(t / stopAt)) ** 1.23;
+    track.getPoint(p, eye);
+    view.slerpQuaternions(sweep.quat, wide.quat, .38 * Math.sin(Math.PI * p));
+    view.slerp(V.homeQuat, p);
+    view.slerp(landingShot.quat, smoothGroove((p - .62) / .38));
+    // The lens stays just behind and above the card until it stops in front of the desk.
+    point.set(.18 * (1 - p), -.34, -lerp(4.9, 4.2, p)).applyQuaternion(view).add(eye);
+    const approach = clamp01((t - stopAt) / (1 - stopAt));
+    point.lerp(toWorld, smoothGroove(approach));
+    return V.stage.worldToLocal(point);
+  }
+
+  const trail = new THREE.Group();
+  const outer = new THREE.Mesh(new THREE.CylinderGeometry(.22, 0, 1, 10),
+    new THREE.MeshBasicMaterial({ color: hdr(0xff9f35, 1.55), opacity: .42, transparent: true,
+      depthWrite: false, blending: THREE.AdditiveBlending }));
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(.077, 0, 1, 8),
+    new THREE.MeshBasicMaterial({ color: hdr(0xffe9b0, 2.1), opacity: .90, transparent: true,
+      depthWrite: false, blending: THREE.AdditiveBlending }));
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: V.tex.glow, color: hdr(0xffc65e, 1.6),
+    opacity: .65, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  trail.add(outer, core);
+  glow.scale.setScalar(1.35);
+  V.stage.add(trail, glow);
+  const up = v3(0, 1, 0);
+  const tail = v3();
+  const axis = v3();
+  try {
+    await camGo(sweep, 0);
+    sfx("whoosh", { rate: .76, vol: 1.05 });
+    await tween(VAULT_ARENA_FLIGHT_MS, t => {
+      const progress = smoothGroove(t);
+      sampleFlight(smoothGroove(Math.max(0, t - .10)), tail);
+      sampleFlight(progress, g.position);
+      CAM.pos.copy(eye);
+      CAM.quat.copy(view);
+      cardTilt.setFromAxisAngle(forward, -.14 * Math.cos(progress * Math.PI) * (1 - progress));
+      bankedView.copy(worldToStageRotation).multiply(view).multiply(cardTilt);
+      g.quaternion.copy(bankedView).slerp(landedRotation, smoothGroove((progress - stopAt) / (1 - stopAt)));
+      g.scale.setScalar(lerp(.94, 1, progress));
+      g.visible = true;
+      axis.subVectors(g.position, tail);
+      const length = Math.min(3.25, axis.length());
+      axis.normalize();
+      trail.position.copy(g.position).addScaledVector(axis, -.5 * length);
+      if (length > .001) trail.quaternion.setFromUnitVectors(up, axis);
+      trail.scale.y = Math.max(.001, length);
+      glow.position.copy(g.position);
+      glow.material.opacity = .65 * (1 - .52 * t);
+    }, ease.linear);
+  } finally {
+    trail.removeFromParent();
+    glow.removeFromParent();
+    for (const mesh of [outer, core]) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    glow.material.dispose();
+  }
+  g.rotation.set(0, 0, 0);
+  const vaultOpening = V.deskVault?.open();
+  await landCard(g, s, key);
+  await Promise.all([frontRowLandingImpact(key, finalRound), vaultOpening]);
 }
 
 // 発表中の席以外で、まだ決まっていない席
@@ -777,7 +870,10 @@ const TRAVEL2 = {
   },
 
   // カメラ追跡: カードと一緒にカメラも席へ飛び込む (1人ずつ)
-  async dive(list, cards, { frontRowImpact, frontRowFinalRound = true } = {}) {
+  async dive(list, cards, { frontRowImpact, frontRowFinalRound = true, vaultHandoff } = {}) {
+    if (vaultHandoff && frontRowImpact && list[0].key === FRONT_ROW.key) {
+      return flyVaultCard(cards[0], list[0], frontRowFinalRound);
+    }
     for (let i = 0; i < cards.length; i++) {
       const g = cards[i], { s, key } = list[i];
       const W = seatW(key), side = W.x > 0 ? -1 : 1;
@@ -804,9 +900,10 @@ const TRAVEL2 = {
         }, approach),
       ]);
       g.rotation.set(0, 0, 0);
+      const vaultOpening = frontRowImpact && key === FRONT_ROW.key ? V.deskVault?.open() : null;
       await landCard(g, s, key);
       if (frontRowImpact) {
-        await frontRowLandingImpact(key, frontRowFinalRound);
+        await Promise.all([frontRowLandingImpact(key, frontRowFinalRound), vaultOpening]);
         return;
       }
       shake(.05);
@@ -1109,6 +1206,11 @@ function resetPairDeck(total = 0) {
   pairTotal = total;
 }
 
+function pairLabel(index) {
+  const number = pairCount + index + 1;
+  return number === pairTotal ? "ラスト！" : `${number}人目`;
+}
+
 // force: { intro, travel } で演出を指定できる
 async function announcePair(list, force = {}) {
   const previousPause = show2State.canPauseNow;
@@ -1124,13 +1226,16 @@ async function announcePair(list, force = {}) {
   travel ||= travelDeck2.draw(x => x !== lastT2 && (TRAVEL_NEEDS[x] || 0) <= pending);
   lastI2 = intro; lastT2 = travel;
   const { k, xs } = pairLayout(list.length);
-  const labels = list.map((_, i) => pairCount + i + 1 === pairTotal ? "ラスト！" : `${pairCount + i + 1}人目`);
-  const cards = list.map(({ s }, i) => { const g = pairCard(s, labels[i], k); g.position.set(xs[i], 0, 0); g.visible = false; return g; });
+  const handoff = force.vaultHandoff;
+  const cards = handoff ? [handoff.card] :
+    list.map(({ s }, i) => { const g = pairCard(s, pairLabel(i), k); g.position.set(xs[i], 0, 0); g.visible = false; return g; });
   try {
     show2SetPhase("reveal","NEXT REVEAL");focusAnnouncement(list.map(({ key }) => key));
     boostGroove(2100, .24);
-    veil(true, 400);
-    if (intro.startsWith("beat:")) {
+    if (!handoff) veil(true, 400);
+    if (handoff) {
+      show2SetPhase('reveal','NOW REVEALING',list.map(x=>x.s.name));
+    } else if (intro.startsWith("beat:")) {
       await directorChoreographedIntro(intro.slice(5),list,cards,k,force.hold ?? show2Config.holdMs);
     } else {
     await INTRO2[intro](list, cards, k);
@@ -1225,6 +1330,7 @@ async function warmUpShaders() {
     }
   });
   try {
+    V.deskVault.warmup(true);
     await V.renderer.compileAsync(V.scene, V.camera);
     V.composer.render();
     if (V.lightBloom) {
@@ -1233,6 +1339,7 @@ async function warmUpShaders() {
     }
     V.renderer.getContext().finish();
   } finally {
+    V.deskVault.warmup(false);
     setReducedEffects(false);
     culled.forEach(object => { object.frustumCulled = true; });
     V.frontImpactRings.visible = false;
