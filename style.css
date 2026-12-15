@@ -499,7 +499,7 @@ body.letterbox::before, body.letterbox::after { transform: none; }
   container-type: size;
 }
 .fr-overlay .mc-subtitles {
-  font-size: clamp(14px, 5.4cqh, 39px);
+  font-size: clamp(20px, 7.2cqh, 64px);
   padding-block: min(12px, 1.67cqh) max(min(14px, 1.95cqh), env(safe-area-inset-bottom));
 }
 .fr-overlay.has-caption-space {
