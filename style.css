@@ -345,6 +345,13 @@ body.letterbox::before, body.letterbox::after { transform: none; }
   transition: opacity .4s;
 }
 .caption.out { opacity: 0; }
+.caption-front-row {
+  padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right));
+  font-size: clamp(24px, 3.38vw, 37px);
+  letter-spacing: .16em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
 @keyframes fade-in { from { opacity: 0; transform: translateY(8px); } }
 
 /* ===== 司会者 ===== */
@@ -410,19 +417,20 @@ body.letterbox::before, body.letterbox::after { transform: none; }
 .mc-subtitles {
   position: absolute;
   inset: auto 0 0;
-  padding: 12px max(15px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(15px, env(safe-area-inset-left));
+  max-block-size: 30vh;
+  max-block-size: 30dvh;
+  padding: min(12px, 1.6dvh) max(15px, env(safe-area-inset-right)) max(min(14px, 1.9dvh), env(safe-area-inset-bottom)) max(15px, env(safe-area-inset-left));
   overflow: hidden;
   background: #000;
   color: #fff;
-  font: 900 clamp(18px, 3.2vw, 39px)/1.38 "MC Noto Sans", sans-serif;
+  font: 900 clamp(24px, 4.16vw, 51px)/1.28 "MC Noto Sans", sans-serif;
   letter-spacing: .015em;
   text-align: center;
   -webkit-text-stroke: .025em #000;
   paint-order: stroke fill;
   text-shadow: 0 2px 2px #000;
+  overflow-wrap: anywhere;
 }
-.mc-subtitles > div { min-height: 1.38em; }
-.mc-previous[hidden] { display: block; visibility: hidden; }
 .mc-speaker { margin-inline-end: .55em; color: #ffdb68; }
 .mc-reaction {
   position: fixed;
@@ -494,19 +502,27 @@ body.letterbox::before, body.letterbox::after { transform: none; }
 }
 .fr-overlay {
   position: fixed;
-  overflow: hidden;
+  inset: 0;
   pointer-events: none;
-  container-type: size;
 }
 .fr-overlay .mc-subtitles {
-  font-size: clamp(20px, 7.2cqh, 64px);
-  padding-block: min(12px, 1.67cqh) max(min(14px, 1.95cqh), env(safe-area-inset-bottom));
+  font-size: clamp(26px, var(--fr-caption-size, 9.36vh), 83px);
 }
-.fr-overlay.has-caption-space {
-  overflow: visible;
+.fr-narration {
+  position: absolute;
+  inset: 0;
+  place-items: center;
+  padding: 5vh 5vw;
+  color: #fff;
+  font: 900 9vh/1.18 "MC Noto Sans", sans-serif;
+  font-size: 9dvh;
+  letter-spacing: .08em;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
-.fr-overlay.has-caption-space .mc-subtitles {
-  transform: translateY(100%);
+.fr-narration:not([hidden]) {
+  display: grid;
 }
 .fr-party {
   position: absolute;

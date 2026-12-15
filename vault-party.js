@@ -664,6 +664,7 @@ async function playVaultParty(scene, ctx, buffers, music, onName) {
   const restartAt = timeline.find(cue => cue.pose === "speakerRestart").start;
   const excuseAt = timeline.find(cue => cue.pose === "excuse").start;
   const finalCue = timeline.at(-1);
+  const subtitles = timeline.filter(cue => cue.text);
   const effects = {
     roll: vaultDrumRoll(ctx, timeline.find(cue => cue.pose === "roll").length),
     card: vaultRevealSound(ctx, timeline.find(cue => cue.pose === "card").buffer),
@@ -720,7 +721,8 @@ async function playVaultParty(scene, ctx, buffers, music, onName) {
           if (time >= duration) { resolve(); return; }
           const cue = timeline.findLast(item => item.start <= time);
           const age = time - cue.start;
-          frontRowSubtitle(age < cue.length ? cue : null, time);
+          const subtitleIndex = subtitles.findLastIndex(item => item.at <= time);
+          frontRowSubtitle(subtitles[subtitleIndex], time, subtitles[subtitleIndex - 1]);
           const talk = cue.buffer && cue.voice?.startsWith("mc") && age < cue.buffer.duration;
           const voice = talk ? vaultPartyVoiceLevel(cue.buffer, age) : 0;
           scene.draw(cue, age, voice, 1, time);

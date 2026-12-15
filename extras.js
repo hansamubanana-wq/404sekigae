@@ -53,9 +53,9 @@ function fireTrail(pos, n = 6) {
 
 function letterbox(on) { document.body.classList.toggle("letterbox", on); }
 
-function caption(text, ms) {
+function caption(text, ms, variant) {
   const el = document.createElement("div");
-  el.className = "caption";
+  el.className = variant ? `caption ${variant}` : "caption";
   el.textContent = text;
   document.body.appendChild(el);
   return sleep(ms).then(() => { el.classList.add("out"); return sleep(400); }).then(() => el.remove());

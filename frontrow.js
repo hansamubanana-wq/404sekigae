@@ -11,13 +11,13 @@ const FRONT_ROW = {
   nameSize: .15,
   nameFade: .45,
   subtitles: [
-    [.3, 6.8, "語り", "どんな金庫でも開けてしまう男が、いるという。"],
+    [.3, 6.25, "語り", "どんな金庫でも開けてしまう男が、いるという。", true],
     [7, 12.4, "女性", "力を貸して。最前列中央の名前が、金庫の中にあるの。"],
     [13, 15.2, "名人", "任せろ。"],
     [19, 21, "女性", "来てくれたのね。"],
     [21.6, 23.6, "名人", "仕事は断らない。"],
     [33.2, 34.6, "女性", "わぁ…"],
-  ].map(([at, end, speaker, text]) => ({ at, end, speaker, text })),
+  ].map(([at, end, speaker, text, center]) => ({ at, end, speaker, text, center })),
   fromLast: 3,                // 発表の順番: 最後の3人の中に入れる
   waitTimeout: 25000,         // 再生開始やバッファ待ちの制限時間 (ミリ秒)
   endHold: 2600,              // 終了画面を見せておく時間 (ミリ秒)
@@ -42,7 +42,7 @@ function frontRowDom() {
       <div class="fr-stage fr-render-layer"></div>
       <div class="fr-shock" aria-hidden="true"></div>
     </div>
-    <div class="fr-overlay"></div>
+    <div class="fr-overlay"><div class="fr-narration" lang="ja" hidden><span></span></div></div>
     <div class="fr-screen"><div class="fr-name" aria-live="polite"></div></div>
     <div class="fr-panel" hidden>
       <p class="fr-status" role="status"></p>
@@ -63,7 +63,7 @@ function frontRowDom() {
     still: root.querySelector(".fr-still"), overlay,
     frame: root.querySelector(".fr-frame"), stage: root.querySelector(".fr-stage"),
     renderLayer: root.querySelector(".fr-render-layer"),
-    caption, subtitle: caption.currentText,
+    caption, subtitle: caption.currentText, narration: overlay.querySelector(".fr-narration"),
     screen: root.querySelector(".fr-screen"),
     panel: root.querySelector(".fr-panel"), status: root.querySelector(".fr-status"),
     retry: root.querySelector(".fr-retry"), skip: root.querySelector(".fr-skip"), active: false,
@@ -186,18 +186,15 @@ function frontRowLayoutName() {
   if (name.scrollWidth > maxWidth) name.style.fontSize = `${size * maxWidth / name.scrollWidth}px`;
 }
 
-function frontRowSubtitle(cue, time = 0) {
-  if (!cue?.text) cue = null;
-  const caption = FR.caption;
-  const { box, previous, current, previousText, currentText, previousSpeaker, currentSpeaker } = caption;
-  if (cue && caption.cue !== cue) {
-    previousText.textContent = currentText.textContent;
-    previousSpeaker.textContent = currentSpeaker.textContent;
-    currentText.textContent = cue.text;
-    currentSpeaker.textContent = cue.speaker;
-    caption.cue = cue;
+function frontRowSubtitle(cue, time = 0, prior) {
+  const { caption, narration } = FR;
+  const centered = cue?.center && time >= cue.at && time < cue.end;
+  narration.hidden = !centered;
+  if (centered) {
+    if (narration.firstElementChild.textContent !== cue.text) narration.firstElementChild.textContent = cue.text;
+    narration.style.opacity = smoothGroove((time - cue.at) / .85) * smoothGroove((cue.end - time) / 1.0);
   }
-  mcShowCaption(time, cue, !previousText.textContent, cue?.end, previous, current, box);
+  mcShowCaption(time, cue?.text && !cue.center ? cue : null, prior, caption);
 }
 
 function frontRowShock(amount = 0, zoom = 1, lines = false, origin = null) {
@@ -223,11 +220,11 @@ function frontRowLayout() {
   const box = {
     left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`,
   };
-  Object.assign(FR.overlay.style, box);
+  FR.overlay.style.setProperty("--fr-caption-size", `${height * .0936}px`);
+  FR.caption.viewport = null;
   Object.assign(FR.stage.style, box);
   Object.assign(FR.renderLayer.style, box);
   const { frame, root } = FR;
-  FR.overlay.classList.toggle("has-caption-space", root.clientHeight - top - height >= .30 * height + 24);
   frame.style.setProperty("--fr-shock-origin", `${left + width * .503}px ${top + height * .39}px`);
   frame.style.setProperty("--fr-clip", `${top}px ${Math.max(0, root.clientWidth - left - width)}px ${Math.max(0, root.clientHeight - top - height)}px ${left}px`);
   FR.party?.resize(width, height);
@@ -265,7 +262,7 @@ async function frontRowIntro(key, beatSync = false) {
     o.frame.material.color.copy(hdr(HEX.gold, .8 + beat * 2.2));
   });
   await sleep(600);
-  const cap = caption("最前列の中央は……", 2700);
+  const cap = caption("最前列の中央は……", 2700, "caption-front-row");
   for (let i = 0; i < 3; i++) {
     if (beatSync) await directorWaitBeat();
     sfx("heart", { vol: 1, rate: .7 }); sfx("heart", { vol: .7, rate: .7, delay: .18 });
@@ -379,7 +376,8 @@ function playFrontRow(student) {
 
     const syncPlayback = t => {
       if (v.seeking || waitingForTap) return;
-      frontRowSubtitle(FRONT_ROW.subtitles.find(cue => t >= cue.at && t < cue.end), t);
+      const index = FRONT_ROW.subtitles.findIndex(cue => t >= cue.at && t < cue.end);
+      frontRowSubtitle(FRONT_ROW.subtitles[index], t, FRONT_ROW.subtitles[index - 1]);
     };
 
     // 表示されたコマの再生時刻を使う。未対応のブラウザでは currentTime で同期する。
@@ -490,7 +488,7 @@ async function showRemaining(items, beatSync = false) {
     await sleep(beatSync ? 200 : 320);
   }
   show2SetPhase("reveal","FINAL CANDIDATES",items.map(x=>x.s.name));
-  await caption(n > 1 ? `この${n}人のうち、最前列の中央は……` : "最前列の中央は……", 2600);
+  await caption(n > 1 ? `この${n}人のうち、最前列の中央は……` : "最前列の中央は……", 2600, "caption-front-row");
   sfx("whoosh", { rate: .7 });
   await tween(500, t => cards.forEach((g, i) => { g.position.y = t * V.visH; g.rotation.z = t * (i - 1) * .6; }), ease.in);
   cards.forEach(dropCard);

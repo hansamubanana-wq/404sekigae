@@ -1,13 +1,12 @@
 "use strict";
 
 const MC_LINES = [
-  { at: .19, text: "皆さん、お待たせしました！" },
-  { at: 3.67, text: "404席替え、ただいまスタート！" },
-  { at: 11.07, text: "さあ、最初の発表は……" },
+  { at: .19, end: 2.92, text: "皆さん、お待たせしました！" },
+  { at: 3.67, end: 10.40, text: "404席替え、ただいまスタート！" },
+  { at: 11.07, end: 13.28, text: "さあ、最初の発表は……" },
 ];
 const MC_SHORT_AT = 10.76;
 const MC_FANFARE_AT = 8.23;
-const MC_SUBTITLE_OUT = 13.28;
 const MC_RISE_AT = 12.68;
 const MC_END = 13.34;
 const MC_WALK_END = 4.14;
@@ -350,21 +349,53 @@ function mcCaptionParts(box) {
   };
 }
 
-function mcShowCaption(t, cue, first, end, previous, current, box) {
-  if (!cue) {
+function mcFitCaption(box) {
+  box.style.removeProperty("font-size");
+  if (box.scrollHeight <= box.clientHeight) return;
+  let high = parseFloat(getComputedStyle(box).fontSize);
+  let low = 1;
+  while (high - low > .25) {
+    const size = (high + low) / 2;
+    box.style.fontSize = `${size}px`;
+    if (box.scrollHeight > box.clientHeight) high = size;
+    else low = size;
+  }
+  box.style.fontSize = `${low}px`;
+}
+
+function mcShowCaption(t, cue, prior, caption) {
+  const { box, previous, current, previousText, currentText, previousSpeaker, currentSpeaker } = caption;
+  if (!cue || t < cue.at || t >= cue.end) {
     box.hidden = true;
     return;
   }
+  const showPrevious = prior && !prior.center && cue.at - prior.end < 1.5;
+  const changed = caption.cue !== cue || caption.prior !== prior;
+  if (changed) {
+    currentText.textContent = cue.text;
+    currentText.lang = cue.lang || "";
+    currentSpeaker.textContent = cue.speaker ?? "MC";
+    previousText.textContent = showPrevious ? prior.text : "";
+    previousText.lang = showPrevious ? prior.lang || "" : "";
+    previousSpeaker.textContent = showPrevious ? prior.speaker ?? "MC" : "";
+    previous.hidden = !showPrevious;
+    caption.cue = cue;
+    caption.prior = prior;
+  }
+  box.hidden = false;
+  const viewport = `${innerWidth}x${innerHeight}:${document.fonts?.status}`;
+  if (changed || caption.viewport !== viewport) {
+    mcFitCaption(box);
+    caption.viewport = viewport;
+  }
   const progress = clamp01((t - cue.at) / .30);
   const slide = ease.out(progress);
-  box.hidden = false;
-  previous.hidden = first;
   previous.style.transform = `translateY(${(1 - slide) * 100}%)`;
   previous.style.opacity = 1 - slide * .4;
   current.style.transform = `translateY(${(1 - slide) * 30}%)`;
   current.style.opacity = clamp01((progress - .18) / .82);
   const fade = .21;
-  box.style.opacity = 1 - ease.inOut(clamp01((t - (end - fade)) / fade));
+  box.style.opacity = 1 - ease.inOut(clamp01((t - (cue.end - fade)) / fade));
 }
 
 function mcCamera(rig, actor, t, dialogue, short, offset, anticipation, musicWide) {
@@ -402,8 +433,8 @@ async function playMcIntro(unlocked) {
 
   const ui = document.getElementById("mcIntro");
   const skip = ui.querySelector(".mc-skip");
-  const { box: subtitles, previous, current, previousText, currentText } =
-    mcCaptionParts(ui.querySelector(".mc-subtitles"));
+  const subtitles = ui.querySelector(".mc-subtitles");
+  const caption = mcCaptionParts(subtitles);
   // Always play the complete MC introduction for a full seat shuffle.
   const short = false;
   const offset = short ? MC_SHORT_AT : 0;
@@ -425,13 +456,14 @@ async function playMcIntro(unlocked) {
   const fallbackAt = short ? 0 : MC_WALK_END + .23;
   const lastShift = withMusicCall ? lastAt - MC_SHORT_AT : fallbackAt;
   const end = lastShift + MC_END + (withMusicCall ? .49 : 0);
+  const shiftCue = (cue, shift) => ({ ...cue, at: cue.at + shift, end: cue.end + shift });
   const cues = withMusicCall ? [
-    { ...MC_LINES[0], at: MC_GREETING_AT + MC_LINES[0].at },
-    ...(thanks ? [{ at: MC_THANKS_AT, text: MC_THANKS_CAPTION }] : []),
-    { at: musicCallAt, text: MC_MUSIC_CAPTION, lang: "en" },
-    { ...MC_LINES[1], at: middleAt + MC_LINES[1].at - MC_DIALOGUE_RESUME },
-    { ...MC_LINES[2], at: lastShift + MC_LINES[2].at },
-  ] : MC_LINES.filter(line => line.at > offset).map(line => ({ ...line, at: line.at + fallbackAt }));
+    shiftCue(MC_LINES[0], MC_GREETING_AT),
+    ...(thanks ? [{ at: MC_THANKS_AT, end: MC_THANKS_AT + thanks.duration, text: MC_THANKS_CAPTION }] : []),
+    { at: musicCallAt, end: callEnd, text: MC_MUSIC_CAPTION, lang: "en" },
+    shiftCue(MC_LINES[1], middleAt - MC_DIALOGUE_RESUME),
+    shiftCue(MC_LINES[2], lastShift),
+  ] : MC_LINES.filter(cue => cue.at > offset).map(cue => shiftCue(cue, fallbackAt));
   const parts = withMusicCall ? [
     { buffer: host.voice, at: MC_GREETING_AT, from: 0, duration: MC_GREETING_CUT },
     ...(thanks ? [{ buffer: thanks, at: MC_THANKS_AT, from: 0 }] : []),
@@ -555,14 +587,8 @@ async function playMcIntro(unlocked) {
       const at = V.stage.worldToLocal(v3(x + .30, 1.41, z + .26));
       burst(at, [hdr(0xa7d7ff, 2.6), hdr(0xffd199, 2.8)], 24, 1.5, { life: .52, size: .039, grav: .2 });
     }
-    if (nextLine !== line) {
-      line = nextLine;
-      currentText.textContent = cues[line]?.text || "";
-      currentText.lang = cues[line]?.lang || "";
-      previousText.textContent = cues[line - 1]?.text || "";
-      previousText.lang = cues[line - 1]?.lang || "";
-    }
-    mcShowCaption(t, cues[line], line === 0, end, previous, current, subtitles);
+    line = nextLine;
+    mcShowCaption(t, cues[line], cues[line - 1], caption);
   }
 
   try {
