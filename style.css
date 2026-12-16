@@ -44,7 +44,7 @@ body.ready #scene { opacity: 1; }
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
-  padding: max(14px, env(safe-area-inset-top)) var(--pad) 0;
+  padding: max(14px, calc(env(safe-area-inset-top) + 18px)) var(--pad) 0;
   pointer-events: none;
 }
 .hud > * { pointer-events: auto; }
@@ -369,7 +369,7 @@ body.letterbox::before, body.letterbox::after { transform: none; }
 }
 #mcBeatControls:not([hidden]) {
   position: fixed;
-  top: calc(max(14px, env(safe-area-inset-top)) + 54px);
+  top: calc(max(14px, calc(env(safe-area-inset-top) + 18px)) + 54px);
   right: max(16px, env(safe-area-inset-right));
   z-index: 46;
   display: flex;
@@ -398,7 +398,7 @@ body.letterbox::before, body.letterbox::after { transform: none; }
 }
 .mc-skip, .mc-pending button {
   position: absolute;
-  top: max(14px, env(safe-area-inset-top));
+  top: max(14px, calc(env(safe-area-inset-top) + 18px));
   right: max(16px, env(safe-area-inset-right));
   min-width: 96px;
   min-height: 46px;
@@ -593,7 +593,7 @@ body.letterbox::before, body.letterbox::after { transform: none; }
 .fr-debug:not([hidden]) {
   position: fixed;
   z-index: 61;
-  top: max(8px, env(safe-area-inset-top));
+  top: max(8px, calc(env(safe-area-inset-top) + 18px));
   right: 8px;
   max-width: calc(100vw - 16px);
   padding: 8px;
