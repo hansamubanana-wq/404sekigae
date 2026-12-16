@@ -78,40 +78,83 @@ function mcReactionAllowed(show,name,now){
 let mcHost = null;
 let mcShow = null;
 
-async function decodeMcVoice(ctx, path, signal, optional = false) {
-  if (!ctx) return null;
-  try {
-    const response = await fetch(path, { signal });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return await ctx.decodeAudioData(await response.arrayBuffer());
-  } catch (error) {
-    if (!optional && !signal?.aborted) console.warn(`司会者の声を読み込めませんでした (${path})`, error);
-    return null;
+async function decodeMcVoice(ctx, path, signal) {
+  const response = await fetch(path, { signal });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return ctx.decodeAudioData(await response.arrayBuffer());
+}
+
+let mcIntroReady;
+const MC_LOAD_TIMEOUT = 20000;
+
+async function loadMcAsset(label, load, retry = false) {
+  const attempts = retry ? 2 : 1;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const controller = new AbortController();
+    let timer;
+    try {
+      return await Promise.race([
+        Promise.resolve().then(() => load(controller.signal)),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error("素材の読み込みがタイムアウトしました"));
+            controller.abort();
+          }, MC_LOAD_TIMEOUT);
+        }),
+      ]);
+    } catch (error) {
+      console.warn(`司会者の素材を準備できませんでした (${label}, ${attempt + 1}/${attempts})`, error);
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  return null;
+}
+
+function prepareMcIntro() {
+  return mcIntroReady ??= loadMcHost();
 }
 
 async function loadMcHost() {
   const ctx = SND.ctx;
-  const [voice, host, reactions, musicCall, thanks] = await Promise.all([
-    decodeMcVoice(ctx, "media/mc/voice.m4a"),
-    loadMcActor(),
-    Promise.all(Object.keys(MC_REACTIONS).map(async name =>
-      [name, await decodeMcVoice(ctx, `media/mc/react/${name}.m4a`)]
-    )).then(Object.fromEntries),
-    decodeMcVoice(ctx, "media/mc/music-start.m4a"),
-    decodeMcVoice(ctx, "media/mc/thanks.m4a"),
-    document.fonts.load('900 32px "MC Noto Sans"', "MC" + MC_THANKS_CAPTION + MC_MUSIC_CAPTION + MC_LINES.map(line => line.text).join("")),
+  const voiceAsset = (name, retry = false) => {
+    const path = `media/mc/${name}.m4a`;
+    return ctx ? loadMcAsset(path, signal => decodeMcVoice(ctx, path, signal), retry) : null;
+  };
+  loadMcAsset("字幕フォント", () => document.fonts.load('900 32px "MC Noto Sans"',
+    "MC" + MC_THANKS_CAPTION + MC_MUSIC_CAPTION + MC_LINES.map(line => line.text).join("")));
+  const reactions = Promise.all(Object.keys(MC_REACTIONS).map(async name =>
+    [name, await voiceAsset(`react/${name}`)]
+  )).then(Object.fromEntries);
+  const [host, voice, musicCall, thanks] = await Promise.all([
+    prepareMcActor(),
+    voiceAsset("voice", true),
+    voiceAsset("music-start", true),
+    voiceAsset("thanks", true),
   ]);
-  host.voice = voice;
-  host.musicCall = musicCall;
-  host.thanks = thanks;
-  host.reactions = reactions;
-  if (ctx) {
+  if (host && ctx) reactions.then(buffers => tryMcEffect("リアクション音声", () => {
     host.reactionMeter = ctx.createAnalyser();
     host.reactionMeter.fftSize = 256;
     host.reactionWave = new Float32Array(host.reactionMeter.fftSize);
     host.reactionBands = new Uint8Array(host.reactionMeter.frequencyBinCount);
-  }
+    host.reactions = buffers;
+  }));
+  return { host, voice, musicCall, thanks };
+}
+
+async function prepareMcActor() {
+  const host = await loadMcAsset("3Dモデル", async signal => setUpMcActor(await loadMcActor(signal)), true) ||
+    tryMcEffect("3Dモデルの個別描画", () => setUpMcActor(buildMcModel()));
+  if (!host) return null;
+  return tryMcEffect("司会者の配置", () => {
+    host.reactions = {};
+    V.scene.add(host.actor);
+    if (V.arena) tryMcEffect("会場での司会者の準備", () => arenaMcPrepare(host));
+    return mcHost = host;
+  });
+}
+
+function setUpMcActor(host) {
   // 手作り人形の短い脚に合わせ、教卓の左奥から短い歩幅で回り込む。
   host.path = new THREE.CatmullRomCurve3(host.mixer ? [
     v3(-2.84, 0, PODIUM_Z - .39),
@@ -141,16 +184,18 @@ async function loadMcHost() {
     host.path.getPointAt(1, host.actor.position);
     poseMc(host, 0, MC_WALK_END, 0, 0);
   }
+  host.actor.visible = false;
   return host;
 }
 
-async function loadMcActor() {
+async function loadMcActor(signal) {
   if (USE_KENNEY_MC) {
     try { return await loadMcSuit(); } catch (error) {
       console.warn("司会者のモデルを読み込めませんでした", error);
     }
   }
   const { mergeGeometries } = await import("three/addons/utils/BufferGeometryUtils.js");
+  signal.throwIfAborted();
   return buildMcModel(mergeGeometries);
 }
 
@@ -325,14 +370,12 @@ async function warmUpMc(host) {
   const expressions = host.mixer ? [] : [host.arms[1].open];
   const visibility = expressions.map(mesh => mesh.visible);
   for (const mesh of expressions) mesh.visible = true;
-  V.scene.add(host.actor);
-  if(V.arena)arenaMcPrepare(host);
+  host.actor.visible = true;
   try {
     await V.renderer.compileAsync(V.scene, V.camera);
     if(V.arena){arenaMcScreen(host,true);arenaMcScreen(host,false);}
     V.composer.render();
     V.renderer.getContext().finish();
-    mcHost = host;
   } finally {
     expressions.forEach((mesh, i) => { mesh.visible = visibility[i]; });
     host.actor.visible = false;
@@ -424,32 +467,107 @@ function mcCamera(rig, actor, t, dialogue, short, offset, anticipation, musicWid
   return wide;
 }
 
-async function playMcIntro(unlocked) {
-  const host = mcHost;
-  if (!host?.voice) return null;
-  await Promise.race([unlocked, new Promise(resolve => setTimeout(resolve, 650))]);
-  const ctx = SND.ctx;
-  if (ctx.state !== "running" || document.hidden) return null;
+function tryMcEffect(label, effect) {
+  try { return effect(); }
+  catch (error) { console.warn(`司会者の演出 (${label})`, error); }
+}
 
+async function waitForMcVisible() {
+  while (document.hidden) {
+    await new Promise(resolve => document.addEventListener("visibilitychange", resolve, { once: true }));
+  }
+}
+
+function waitForMcAudio(ctx, prompt, unlocked, signal) {
+  if (!ctx || ctx.state === "closed" || ctx.state === "running") return;
+  return new Promise(resolve => {
+    const timer = setTimeout(showPrompt, 650);
+    function showPrompt() { prompt.hidden = false; }
+    function check() {
+      if (ctx.state === "running" || ctx.state === "closed") finish();
+    }
+    function finish() {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", finish);
+      ctx.removeEventListener("statechange", check);
+      prompt.removeEventListener("click", resume);
+      prompt.hidden = true;
+      resolve();
+    }
+    function failed(error) {
+      console.warn("司会者の音声を開始できませんでした", error);
+      if (!signal?.aborted && ctx.state !== "running" && ctx.state !== "closed") showPrompt();
+    }
+    function resume() {
+      if (document.hidden) return;
+      try { ctx.resume().then(check, failed); }
+      catch (error) { failed(error); }
+    }
+    signal?.addEventListener("abort", finish, { once: true });
+    ctx.addEventListener("statechange", check);
+    prompt.addEventListener("click", resume);
+    if (unlocked) unlocked.then(check, failed);
+    else resume();
+    check();
+  });
+}
+
+async function playMcIntro(unlocked) {
   const ui = document.getElementById("mcIntro");
-  const skip = ui.querySelector(".mc-skip");
+  const pending = ui.querySelector(".mc-pending");
+  const prompt = pending.querySelector("button");
+  const preparation = pending.querySelector("[role=status]");
   const subtitles = ui.querySelector(".mc-subtitles");
   const caption = mcCaptionParts(subtitles);
-  // Always play the complete MC introduction for a full seat shuffle.
+  ui.hidden = false;
+  pending.hidden = false;
+  try {
+    const { host, voice, musicCall, thanks } = await prepareMcIntro();
+    preparation.hidden = true;
+    const ctx = SND.ctx;
+    do {
+      await waitForMcVisible();
+      await waitForMcAudio(ctx, prompt, unlocked);
+      unlocked = undefined;
+    } while (document.hidden);
+    pending.hidden = true;
+    return await runMcIntro({ ui, pending, prompt, subtitles, caption, host, voice, musicCall, thanks, ctx });
+  } catch (error) {
+    console.warn("司会者の演出を字幕で続けます", error);
+    pending.hidden = true;
+    for (const cue of MC_LINES) {
+      await waitForMcVisible();
+      mcShowCaption(cue.at + .30, cue, null, caption);
+      await new Promise(resolve => setTimeout(resolve, (cue.end - cue.at) * 1000));
+    }
+    return { announced: false, quick: false };
+  } finally {
+    pending.hidden = true;
+    prompt.hidden = true;
+    preparation.hidden = false;
+    subtitles.hidden = true;
+    ui.hidden = true;
+  }
+}
+
+async function runMcIntro({ ui, pending, prompt, subtitles, caption, host, voice, musicCall, thanks, ctx }) {
+  const skip = ui.querySelector(".mc-skip");
   const short = false;
-  const offset = short ? MC_SHORT_AT : 0;
-  const main = !short && host.musicCall && (BGM.buffers.get("main") || await loadBgm("main").catch(error => {
-    console.warn("司会者のBGMを読み込めませんでした", error);
-    return null;
-  }));
-  const withMusicCall = !!main;
-  const thanks = withMusicCall ? host.thanks : null;
+  const offset = 0;
+  // The main track is already prepared at startup. The original dialogue plays in full on its own.
+  const withMusicCall = !!(ctx?.state === "running" && musicCall && BGM.buffers.has("main"));
+  if (!withMusicCall) thanks = null;
   const musicCallAt = MC_THANKS_AT + (thanks ? thanks.duration + .99 : 0);
   const musicStartAt = musicCallAt + MC_MUSIC_START_OFFSET;
-  const callEnd = musicCallAt + (host.musicCall?.duration ?? 0);
-  const entranceLead=V.arena?MC_ARENA_LEAD:0;
-  const start = ctx.currentTime + .035 + entranceLead;
-  const musicTrack = withMusicCall ? await cueMcBgm(start + musicStartAt) : null;
+  const callEnd = musicCallAt + (musicCall?.duration ?? 0);
+  const entranceLead = host && V.arena ? MC_ARENA_LEAD : 0;
+  let audio = ctx?.state === "running";
+  const start = (audio ? ctx.currentTime : performance.now() / 1000) + .035 + entranceLead;
+  let musicTrack;
+  if (withMusicCall) {
+    try { musicTrack = await cueMcBgm(start + musicStartAt); }
+    catch (error) { console.warn("司会者のBGMを開始できませんでした", error); }
+  }
   const musicShift = musicTrack ? Math.max(0, musicTrack.playbackStart - start - musicStartAt) : 0;
   const middleAt = musicStartAt + musicShift + MC_NEXT_LINE_AT - (MC_LINES[1].at - MC_DIALOGUE_RESUME);
   const lastAt = middleAt + (MC_DIALOGUE_CUT - MC_DIALOGUE_RESUME) + .92;
@@ -465,49 +583,88 @@ async function playMcIntro(unlocked) {
     shiftCue(MC_LINES[2], lastShift),
   ] : MC_LINES.filter(cue => cue.at > offset).map(cue => shiftCue(cue, fallbackAt));
   const parts = withMusicCall ? [
-    { buffer: host.voice, at: MC_GREETING_AT, from: 0, duration: MC_GREETING_CUT },
+    { buffer: voice, at: MC_GREETING_AT, from: 0, duration: MC_GREETING_CUT },
     ...(thanks ? [{ buffer: thanks, at: MC_THANKS_AT, from: 0 }] : []),
-    { buffer: host.musicCall, at: musicCallAt, from: 0 },
-    { buffer: host.voice, at: middleAt, from: MC_DIALOGUE_RESUME, duration: MC_DIALOGUE_CUT - MC_DIALOGUE_RESUME },
-    { buffer: host.voice, at: lastAt, from: MC_SHORT_AT },
-  ] : [{ buffer: host.voice, at: fallbackAt + offset, from: offset }];
-  const gain = ctx.createGain();
-  const meter = ctx.createAnalyser();
-  meter.fftSize = 256;
-  const wave = new Float32Array(meter.fftSize);
-  const bands = new Uint8Array(meter.frequencyBinCount);
-  if (host.motion) host.motion.at = null;
-  meter.connect(gain).connect(SND.master);
-  let pendingVoices = parts.length;
-  const voices = parts.map(part => {
-    const source = ctx.createBufferSource();
-    source.buffer = part.buffer;
-    source.connect(meter);
-    source.onended = () => {
-      source.disconnect();
-      if (--pendingVoices === 0) { meter.disconnect(); gain.disconnect(); }
-    };
-    return source;
+    { buffer: musicCall, at: musicCallAt, from: 0 },
+    { buffer: voice, at: middleAt, from: MC_DIALOGUE_RESUME, duration: MC_DIALOGUE_CUT - MC_DIALOGUE_RESUME },
+    { buffer: voice, at: lastAt, from: MC_SHORT_AT },
+  ] : [{ buffer: voice, at: fallbackAt + offset, from: offset }];
+  let gain, meter, wave, bands;
+  const voices = [];
+  if (audio && parts.some(part => part.buffer)) tryMcEffect("音声の準備", () => {
+    gain = ctx.createGain();
+    meter = ctx.createAnalyser();
+    meter.fftSize = 256;
+    wave = new Float32Array(meter.fftSize);
+    bands = new Uint8Array(meter.frequencyBinCount);
+    meter.connect(gain).connect(SND.master);
   });
+  if (host?.motion) host.motion.at = null;
   const camera = V.camera;
   const defaultPos = V.homePos.clone().add(V.camOffset);
   const defaultRotation = V.homeQuat.clone();
   const rig = { camera, defaultPos, defaultRotation, from: camera.position.clone(), fromRotation: camera.quaternion.clone(), aim: v3() };
   const heading = v3();
-  const entryPose=V.arena?camPoseLook(v3(0,6.9,PODIUM_Z+16.4*Math.max(1,1.33/V.camera.aspect)),v3(0,4.1,PODIUM_Z-3.0)):null;
+  const entryPose=entranceLead?camPoseLook(v3(0,6.9,PODIUM_Z+16.4*Math.max(1,1.33/V.camera.aspect)),v3(0,4.1,PODIUM_Z-3.0)):null;
   const light = V.spotFocusAt.clone();
   const focus = V.spotFocus;
   const spotPower = V.spotPower;
   const warm = V.roomWarmLight.intensity;
   const signVisible = V.podiumSign.visible;
-  let line = -1, fanfare = false, voiceLevel = 0, watchdog, rise, dialogueDucked = false;
+  let fanfare = false, voiceLevel = 0, timer, rise, dialogueDucked = false;
   const footsteps = [];
-  let resolve;
-  const complete = new Promise(done => { resolve = done; });
+  let resolve, reject;
+  const complete = new Promise((done, failed) => { resolve = done; reject = failed; });
   const finish = () => resolve(false);
-  const onHidden = () => { if (document.hidden) finish(); };
-  const onAudioState = () => { if (ctx.state !== "running") finish(); };
   let completed = false;
+  let rendered = !!host;
+  let screen = !!entryPose;
+  let lastFrame = -Infinity;
+  let t = -entranceLead - .035;
+  let wallTime = performance.now();
+  let resuming;
+  let suspension;
+  const playback = new AbortController();
+
+  function onHidden() {
+    wallTime = performance.now();
+    if (document.hidden && audio && ctx.state !== "closed") {
+      suspension = ctx.suspend().catch(error => console.warn("司会者の音声を一時停止できませんでした", error));
+    }
+  }
+
+  function tick() {
+    const now = performance.now();
+    const elapsed = (now - wallTime) / 1000;
+    wallTime = now;
+    if (document.hidden) return;
+    if (audio && ctx.state === "closed") audio = false;
+    if (audio && (ctx.state !== "running" || suspension)) {
+      resuming ??= (async () => {
+        await suspension;
+        suspension = null;
+        if (document.hidden || playback.signal.aborted) return;
+        pending.hidden = false;
+        await waitForMcAudio(ctx, prompt, undefined, playback.signal);
+        pending.hidden = true;
+      })().finally(() => { resuming = null; });
+      return;
+    }
+    const audioNow = audio ? audioOutputTime(ctx) : 0;
+    t = audio ? Math.max(t, audioNow - start) : t + elapsed;
+    const line = cues.findLastIndex(cue => t >= cue.at);
+    mcShowCaption(t, cues[line], cues[line - 1], caption);
+    if (t >= end) resolve(true);
+  }
+
+  function updateScreen() {
+    if (!screen) return;
+    try { arenaMcScreen(host, true); }
+    catch (error) {
+      screen = false;
+      console.warn("司会者の会場ビジョンを継続できませんでした", error);
+    }
+  }
 
   function updateArenaEntrance(t) {
     const p=clamp01((t+entranceLead-.45)/2.15),lift=arenaEase(p);
@@ -526,7 +683,7 @@ async function playMcIntro(unlocked) {
     const q=arenaEase(age/1.7);
     camera.position.lerpVectors(rig.from,entryPose.pos,q);camera.quaternion.slerpQuaternions(rig.fromRotation,entryPose.quat,q);
     V.spotFocusAt.copy(host.actor.position);V.spotFocus=.65;V.spotPower=spotPower*.75;
-    arenaMcScreen(host,true);
+    updateScreen();
   }
 
   function update(t, audioNow) {
@@ -553,13 +710,13 @@ async function playMcIntro(unlocked) {
       (1 - ease.inOut(clamp01((t - callEnd) / .20))) : 0;
     const musicWide = musicTrack ? smoothGroove(musicTime / MC_WIDE_AT) *
       smoothGroove((MC_NEXT_LINE_AT - musicTime) / (MC_NEXT_LINE_AT - MC_PUSH_IN_AT)) : 0;
-    const inSpeech = (dialogue >= MC_LINES[0].at && dialogue < host.voice.duration) || musicMic > 0;
-    const speaking = inSpeech ? mcVoiceLevel(meter, wave, bands, host.voiceShape) : 0;
+    const inSpeech = (dialogue >= MC_LINES[0].at && dialogue < (voice?.duration ?? MC_END)) || musicMic > 0;
+    const speaking = inSpeech && meter && bands ? mcVoiceLevel(meter, wave, bands, host.voiceShape) : 0;
     voiceLevel = lerp(voiceLevel, speaking, .47);
     const wide = mcCamera(rig, host.actor, t, dialogue, short, offset, anticipation, musicWide);
     if(entryPose&&t<MC_WALK_END){const q=arenaEase((t-.5)/(MC_WALK_END-.5));camera.position.lerp(entryPose.pos,1-q);camera.quaternion.slerp(entryPose.quat,1-q);}
     if (host.mixer) {
-      const gestureTime = Math.max(0, t - (cues[line]?.at ?? t));
+      const gestureTime = Math.max(0, t - (cues[nextLine]?.at ?? t));
       const speakingGesture = voiceLevel * ease.out(clamp01((1.5 - gestureTime) / .35));
       poseMcSuit(host, t, t, musicHit > .25 ? .7 : gestureTime * 1.2, Math.max(speakingGesture * .55, musicHit));
     } else {
@@ -570,7 +727,7 @@ async function playMcIntro(unlocked) {
         musicHit, musicMic, anticipation, Math.sin(t * 2.8), t, phrase);
       grooveMc(host, (1 - walking) * (1 - .65 * clamp01(voiceLevel)));
     }
-    if(entryPose){arenaMcLift(host,1,false);arenaMcScreen(host,true);}
+    if(entryPose){arenaMcLift(host,1,false);updateScreen();}
     V.spotFocusAt.copy(host.actor.position);
     V.spotFocus = .43 * (1 - wide);
     V.spotPower = lerp(spotPower * .32, spotPower, wide);
@@ -578,79 +735,102 @@ async function playMcIntro(unlocked) {
 
     if (withMusicCall && !dialogueDucked && t >= middleAt) {
       dialogueDucked = true;
-      bgmDuck(true, .59);
+      tryMcEffect("BGMの音量", () => bgmDuck(true, .59));
     }
     if (!fanfare && dialogue >= (short ? MC_SHORT_AT + .08 : MC_FANFARE_AT)) {
       fanfare = true;
-      sfx("jingle_start", { vol: short ? .27 : .33 });
-      const { x, z } = host.actor.position;
-      const at = V.stage.worldToLocal(v3(x + .30, 1.41, z + .26));
-      burst(at, [hdr(0xa7d7ff, 2.6), hdr(0xffd199, 2.8)], 24, 1.5, { life: .52, size: .039, grav: .2 });
+      tryMcEffect("ファンファーレ", () => sfx("jingle_start", { vol: short ? .27 : .33 }));
+      tryMcEffect("ファンファーレの照明", () => {
+        const { x, z } = host.actor.position;
+        const at = V.stage.worldToLocal(v3(x + .30, 1.41, z + .26));
+        burst(at, [hdr(0xa7d7ff, 2.6), hdr(0xffd199, 2.8)], 24, 1.5, { life: .52, size: .039, grav: .2 });
+      });
     }
-    line = nextLine;
-    mcShowCaption(t, cues[line], cues[line - 1], caption);
   }
 
   try {
-    host.actor.visible = !entryPose;
-    V.podiumSign.visible = false;
-    ui.hidden = false;
+    if (host) {
+      host.actor.visible = !entryPose;
+      V.podiumSign.visible = false;
+    }
     subtitles.hidden = true;
     skip?.addEventListener("click", finish);
     document.addEventListener("visibilitychange", onHidden);
-    ctx.addEventListener("statechange", onAudioState);
-    bgmDuck(true, withMusicCall ? .82 : .35);
-    if (!musicTrack) bgm("main");
-    parts.forEach(({ at, from, duration }, i) => {
-      const when = start + at - offset;
-      if (duration === undefined) voices[i].start(when, from);
-      else voices[i].start(when, from, duration);
-    });
-    if (!short) {
+    if (document.hidden) onHidden();
+    tryMcEffect("BGMの音量", () => bgmDuck(true, withMusicCall ? .82 : .35));
+    if (!musicTrack && audio) bgm("main");
+    if (audio && meter && bands) for (const { buffer, at, from, duration } of parts) {
+      if (!buffer) continue;
+      tryMcEffect("セリフの再生", () => {
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(meter);
+        voices.push(source);
+        source.onended = () => source.disconnect();
+        const when = start + at;
+        if (duration === undefined) source.start(when, from);
+        else source.start(when, from, duration);
+      });
+    }
+    if (audio && host) {
       for (let step = 1; step <= MC_STEP_COUNT; step++) {
         const left = step % 2 === (host.mixer ? 0 : 1);
-        footsteps.push(mcFootstep(step - 1, {
+        footsteps.push(tryMcEffect("足音", () => mcFootstep(step - 1, {
           at: start + step * MC_STEP_INTERVAL,
           vol: (left ? .88 : .80) * rand(.94, 1.06),
           vary: .065,
           pan: -.38 + .32 * (step / MC_STEP_COUNT) + (left ? -.035 : .035),
-        }));
+        })));
       }
     }
-    rise = mcTransitionSfx("rise", { vol: .29, delay: Math.max(0, start + lastShift + MC_RISE_AT - offset - ctx.currentTime) });
+    if (audio) rise = tryMcEffect("転換音", () => mcTransitionSfx("rise", {
+      vol: .29, delay: Math.max(0, start + lastShift + MC_RISE_AT - ctx.currentTime),
+    }));
     V.camRig = () => {
-      const audioNow = audioOutputTime(ctx);
-      const t = offset + Math.max(-entranceLead, audioNow - start);
+      lastFrame = performance.now();
+      advance();
+      if (!rendered || document.hidden || resuming) return;
       try {
-        if(entryPose&&t<0)updateArenaEntrance(t);else {host.actor.visible=true;update(Math.min(t, end), audioNow);}
-        if (t >= end) resolve(true);
+        if (entryPose && t < 0) updateArenaEntrance(t);
+        else {
+          host.actor.visible = true;
+          update(Math.min(t, end), audio ? audioOutputTime(ctx) : 0);
+        }
       } catch (error) {
-        console.warn("司会者の演出を続けられませんでした", error);
-        finish();
+        console.warn("司会者の3D演出を継続できませんでした", error);
+        rendered = false;
+        host.actor.visible = true;
       }
     };
-    // 描画が止まっても、発表への引き継ぎを待ち続けない。
-    watchdog = setTimeout(finish, (end - offset + entranceLead + 1.5) * 1000);
+    function advance() {
+      try { tick(); }
+      catch (error) { reject(error); }
+    }
+    timer = setInterval(() => {
+      if (performance.now() - lastFrame > 100) advance();
+    }, 50);
     completed = await complete;
   } finally {
-    clearTimeout(watchdog);
-    const now = ctx.currentTime;
-    gain.gain.setTargetAtTime(0, now, .025);
+    playback.abort();
+    clearInterval(timer);
+    skip?.removeEventListener("click", finish);
+    document.removeEventListener("visibilitychange", onHidden);
     for (const voice of voices) {
-      try { voice.stop(now + .10); } catch {}
+      tryMcEffect("音声の停止", () => {
+        try { voice.stop(); } finally { voice.disconnect(); }
+      });
     }
+    tryMcEffect("音声の切断", () => { meter?.disconnect(); gain?.disconnect(); });
     if (!completed) {
-      cancelMcBgmCue();
+      tryMcEffect("BGMの停止", cancelMcBgmCue);
       rise?.stop(.035);
       for (const footstep of footsteps) footstep?.stop(.055);
     }
-    skip?.removeEventListener("click", finish);
-    document.removeEventListener("visibilitychange", onHidden);
-    ctx.removeEventListener("statechange", onAudioState);
-    if(entryPose){arenaMcScreen(host,false);arenaMcLift(host,1,false);}
-    ui.hidden = true;
-    subtitles.hidden = true;
-    host.actor.visible = false;
+    if (entryPose) {
+      tryMcEffect("会場ビジョンの復帰", () => arenaMcScreen(host, false));
+      tryMcEffect("リフトの復帰", () => arenaMcLift(host, 1, false));
+    }
+    if (host) host.actor.visible = false;
     V.podiumSign.visible = signVisible;
     V.camRig = null;
     camera.position.copy(defaultPos);
@@ -659,7 +839,7 @@ async function playMcIntro(unlocked) {
     V.spotFocus = focus;
     V.spotPower = spotPower;
     V.roomWarmLight.intensity = warm;
-    bgmDuck(false);
+    tryMcEffect("BGMの音量復帰", () => bgmDuck(false));
   }
   return { announced: fanfare, quick: completed };
 }

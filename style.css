@@ -396,7 +396,7 @@ body.letterbox::before, body.letterbox::after { transform: none; }
 @media print {
   #mcBeatControls { display: none !important; }
 }
-.mc-skip {
+.mc-skip, .mc-pending button {
   position: absolute;
   top: max(14px, env(safe-area-inset-top));
   right: max(16px, env(safe-area-inset-right));
@@ -413,6 +413,22 @@ body.letterbox::before, body.letterbox::after { transform: none; }
   line-height: 1.3;
   cursor: pointer;
   pointer-events: auto;
+}
+.mc-pending:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.mc-pending [role="status"] {
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: #090d19ee;
+  color: #fff4dd;
+}
+.mc-pending button {
+  position: static;
+  grid-area: 1 / 1;
 }
 .mc-subtitles {
   position: absolute;

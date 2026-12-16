@@ -480,10 +480,7 @@ async function shuffleSeats(scope = null) {
     if (!scope) { crowdAudioMode("entrance"); show2State.canPauseNow=true; try { if(show2Config.opening)await arenaDuring(()=>show2Opening(),["sweep","wide"],false,7900); } finally { show2State.canPauseNow=false; } }
     await show2Checkpoint();
     if (!scope) crowdAudioMode('entrance');
-    const mc = scope ? null : await playMcIntro(unlocked).catch(error => {
-      console.warn("司会者の演出を開始できませんでした", error);
-      return null;
-    });
+    const mc = scope ? null : await playMcIntro(unlocked);
     crowdAudioMode('normal');
     bgm("main");
     beginMcShow();
@@ -607,16 +604,12 @@ addEventListener("DOMContentLoaded", () => {
   const videoReady = frontRowPrepare();
   initWorld(() => stage(2, "名札と文字を準備"))
     .then(async () => {
-      const mc = loadMcHost().catch(error => {
-        console.warn("司会者の素材を準備できませんでした", error);
-        return null;
-      });
+      prepareMcIntro();
       await stage(3, "3D演出と司会者を準備");
       await warmUpShaders().catch(error => console.warn("演出の準備", error));
       await warmUpDirectorLive().catch(error=>console.warn("音ハメ演出の準備",error));
-      const host = await mc;
-      if (host) {
-        try { await warmUpMc(host); } catch (error) { console.warn("司会者の描画を準備できませんでした", error); }
+      if (mcHost) {
+        try { await warmUpMc(mcHost); } catch (error) { console.warn("司会者の描画を準備できませんでした", error); }
       }
       await stage(4, "BGMと効果音を準備");
       await Promise.allSettled([soundReady, musicReady]);

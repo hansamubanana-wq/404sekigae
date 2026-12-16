@@ -46,7 +46,13 @@ function buildMcModel(mergeGeometries) {
       geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
       return geometry;
     });
-    const joined = mergeGeometries(parts);
+    const joined = mergeGeometries?.(parts);
+    if (!joined) {
+      const group = new THREE.Group();
+      parent.add(group);
+      for (const part of parts) group.add(new THREE.Mesh(part, material));
+      return group;
+    }
     parts.forEach(geometry => geometry.dispose());
     const mesh = new THREE.Mesh(joined, material);
     parent.add(mesh);
@@ -458,9 +464,10 @@ function poseMc(host, t, walkTime, walking, voice, cameraAngle = 0, musicHit = 0
   const welcome = ease.inOut(clamp01((t - MC_LINES[0].at) / .34)) * (1 - ease.inOut(clamp01((t - 2.69) / .48)));
   const fist = Math.max(musicHit, ease.out(clamp01((t - (MC_FANFARE_AT - .29)) / .28)) *
     (1 - ease.inOut(clamp01((t - (MC_FANFARE_AT + 1.02)) / .77))));
+  const subtitleOut = MC_LINES[2].end;
   const reveal = ease.inOut(clamp01((t - (MC_LINES[2].at - .13)) / .42)) *
-    (1 - ease.inOut(clamp01((t - (MC_SUBTITLE_OUT - .28)) / .74)));
-  const speaking = Math.max(musicMic, ease.out(clamp01(t / .22)) * (1 - ease.inOut(clamp01((t - MC_SUBTITLE_OUT) / .52))));
+    (1 - ease.inOut(clamp01((t - (subtitleOut - .28)) / .74)));
+  const speaking = Math.max(musicMic, ease.out(clamp01(t / .22)) * (1 - ease.inOut(clamp01((t - subtitleOut) / .52))));
   const side = Math.max(welcome, reveal, fist);
   const wristY = .84 - .018 * walking;
   placeMcArm(host, host.arms[0], lerp(-.339,-.155,speaking), lerp(wristY + ly * .17,1.443,speaking) - .10 * anticipation, lerp(.03 + lz * .13,.36,speaking));
