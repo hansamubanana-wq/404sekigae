@@ -215,9 +215,9 @@ function bgmPrepare() {
   return SND.music && Promise.allSettled(Object.keys(BGM_FILES).map(loadBgm));
 }
 
-async function bgm(name, level = BGM_VOLUME[name], cue = null, { restart = false, rate = 1 } = {}) {
+async function bgm(name, level = BGM_VOLUME[name], cue = null) {
   if (!SND.music || !Object.hasOwn(BGM_FILES, name)) return;
-  if (!restart && BGM.request?.name === name) {
+  if (BGM.request?.name === name) {
     if (BGM.request.level !== level) {
       BGM.request.level = level;
       if (BGM.playing?.name === name) rampBgm(BGM.playing, level, BGM_FADE);
@@ -226,7 +226,7 @@ async function bgm(name, level = BGM_VOLUME[name], cue = null, { restart = false
   }
   const request = { name, level, cue };
   BGM.request = request;
-  if (!restart && BGM.playing?.name === name) {
+  if (BGM.playing?.name === name) {
     rampBgm(BGM.playing, level, BGM_FADE);
     return;
   }
@@ -239,7 +239,6 @@ async function bgm(name, level = BGM_VOLUME[name], cue = null, { restart = false
     const gain = ctx.createGain();
     src.buffer = buffer;
     src.loop = true;
-    src.playbackRate.value = rate;
     src.connect(gain).connect(SND.music);
     const now = ctx.currentTime;
     const start = Math.max(now, cue ?? now);

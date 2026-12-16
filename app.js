@@ -488,50 +488,43 @@ async function shuffleSeats(scope = null) {
     updateStatus();
     const order = makeAnnouncementOrder(movable, seats);
     const rounds = (!scope && DirectorTiming.rounds(order, FRONT_ROW.key)) || makeRounds(order);
+    const frontAtEnd = rounds.at(-1).includes(FRONT_ROW.key);
+    const R = rounds.length;
+    let tensionStarted = false;
     resetDecks();
     resetPairDeck(order.length);
-    if (!scope) {
-      const vault = await playShowMovie(rounds, mc);
-      if (vault) {
-        show2Round();
-        await show2Checkpoint();
-        await arenaDuring(() => cutTension(hidden.size), ["wide"], false, 5200);
-        crowdAudioMode("silent");
-        const others = vault.filter(key => key !== FRONT_ROW.key).map(key => ({ s: seats[key], key }));
-        try { await announceFrontRow(FRONT_ROW.key, others, { finalRound: true, beatSync: true }); }
-        finally { crowdAudioMode("normal"); }
+    for (let r = 0; r < R; r++) {
+      show2Round();
+      await show2Checkpoint();
+      if (R >= 6 && r === Math.floor(R / 2)) await arenaDuring(()=>cutHalfway(hidden.size),["side","wide"],false,6400);
+      if (!scope && !tensionStarted && hidden.size <= 3) { tensionStarted = true; await arenaDuring(()=>cutTension(hidden.size),["wide"],false,5200); }
+      else if (scope && !frontAtEnd && R >= 4 && r === R - 2) await arenaDuring(()=>cutTension(hidden.size),["wide"],false,5200);
+      const specialRound = rounds[r].includes(FRONT_ROW.key);
+      if (specialRound) crowdAudioMode('silent');
+      else { crowdAudioMode('normal'); crowdReact('round', r); }
+      const list = rounds[r].map(key => ({ s: seats[key], key }));
+      if (r === 0 && mc?.quick) {
+        mcTransitionSfx("hit", { vol: .32 });
+        shake(.065);
       }
-    } else {
-      const frontAtEnd = rounds.at(-1).includes(FRONT_ROW.key);
-      const R = rounds.length;
-      for (let r = 0; r < R; r++) {
-        show2Round();
-        await show2Checkpoint();
-        if (R >= 6 && r === Math.floor(R / 2)) await arenaDuring(()=>cutHalfway(hidden.size),["side","wide"],false,6400);
-        if (!frontAtEnd && R >= 4 && r === R - 2) await arenaDuring(()=>cutTension(hidden.size),["wide"],false,5200);
-        const specialRound = rounds[r].includes(FRONT_ROW.key);
-        if (specialRound) crowdAudioMode('silent');
-        else { crowdAudioMode('normal'); crowdReact('round', r); }
-        const list = rounds[r].map(key => ({ s: seats[key], key }));
+      if (list.some(x => x.key === FRONT_ROW.key)) {
         const finalRound = r === R - 1;
-        if (specialRound) {
-          if (finalRound && list.length >= 3) await arenaDuring(()=>cutTension(hidden.size),["wide"],false,5200);
-          try { await announceFrontRow(FRONT_ROW.key, list.filter(x => x.key !== FRONT_ROW.key), { finalRound }); }
-          finally { crowdAudioMode('normal'); }
-        } else if (finalRound && R >= 3) {
-          letterbox(true);
-          await banner(list.length > 1 ? "最後の2人…" : "最後の1人…", 1500, "alert");
-          letterbox(false);
-          await announcePair(list, { intro: pick(["curtain", "warp", "search", "particles"]), travel: pick(["dive", "rockets", "meteorDrop", "spot"]) });
-        } else {
-          await announcePair(list);
-        }
+        if (scope && finalRound && list.length >= 3) await arenaDuring(()=>cutTension(hidden.size),["wide"],false,5200);
+        try { await announceFrontRow(FRONT_ROW.key, list.filter(x => x.key !== FRONT_ROW.key), { finalRound, beatSync: !scope }); }
+        finally { crowdAudioMode('normal'); }
+      } else if (r === R - 1 && R >= 3) {
+        letterbox(true);
+        await banner(list.length > 1 ? "最後の2人…" : "最後の1人…", 1500, "alert");
+        letterbox(false);
+        await announcePair(list, { intro: scope ? pick(["curtain", "warp", "search", "particles"]) : "curtain", travel: scope ? pick(["dive", "rockets", "meteorDrop", "spot"]) : "spot" });
+      } else {
+        await announcePair(list);
       }
     }
     show2State.done = movable.length;
     await show2Checkpoint();
     crowdAudioMode('finale');
-    await showFinale({ fireworks: !!scope });
+    await showFinale();
     show2State.canPauseNow=true;
     try { await show2Complete(); } finally { show2State.canPauseNow=false; }
   } catch (e) {
@@ -615,7 +608,6 @@ addEventListener("DOMContentLoaded", () => {
       await stage(3, "3D演出と司会者を準備");
       await warmUpShaders().catch(error => console.warn("演出の準備", error));
       await warmUpDirectorLive().catch(error=>console.warn("音ハメ演出の準備",error));
-      await warmUpShowMovie().catch(error => console.warn("固定構成の準備", error));
       if (mcHost) {
         try { await warmUpMc(mcHost); } catch (error) { console.warn("司会者の描画を準備できませんでした", error); }
       }

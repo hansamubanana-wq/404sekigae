@@ -679,8 +679,10 @@ async function flySleep(s, key) {
 /* =========================================================
    着地 (席に名前が入る)
    ========================================================= */
-function settleLandedSeat(key) {
+async function land(s, key, style = "pop") {
   const o = V.seat[key];
+  const P = plateLocal(key);
+  const col = hdr(HEX[s.gender], 1);
   card().visible = false;
   hidden.delete(key);
   if (!hidden.size) focusAnnouncement();
@@ -688,13 +690,6 @@ function settleLandedSeat(key) {
   protectGrooveName(key);
   boostGroove(950, .30);
   mcSeatLanded(key);
-  return o;
-}
-
-async function land(s, key, style = "pop") {
-  const o = settleLandedSeat(key);
-  const P = plateLocal(key);
-  const col = hdr(HEX[s.gender], 1);
   if (style === "place") {
     o.flipper.rotation.y = 0;
     sfx("chime", { vol: .24, pan: P.x / V.visW });
@@ -861,7 +856,7 @@ async function orbitClassroom() {
   }
 }
 
-async function showFinale({ fireworks = true } = {}) {
+async function showFinale() {
   focusAnnouncement([], true);
   endTension();
   boostGroove(2500, .36);
@@ -880,7 +875,7 @@ async function showFinale({ fireworks = true } = {}) {
   confettiShower(6000);
   V.finaleFx?.play(realSeatPositions.map(key => V.seat[key].pivot.position.clone()));
   const palettes = [[0xfbbf24, 0xffffff], [0x2f8cff, 0x7dd3fc], [0xff4fb0, 0xfda4d4], [0xa78bfa, 0xffffff], [0x34d399, 0xfbbf24]];
-  for (let i = 0; fireworks && i < 12; i++) {
+  for (let i = 0; i < 12; i++) {
     firework(directorBeatEnabled ? palettes[i % palettes.length] : pick(palettes));
     await sleep(directorBeatEnabled ? (60 / 125) * 500 * TIME_SCALE : rand(160, 330));
   }
