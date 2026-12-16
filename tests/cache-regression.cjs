@@ -5,7 +5,7 @@ const origin="http://localhost", vaultVideo="media/vault/vault-reveal-v3.mp4?v=4
 const oldCaches=Array.from({length:65},(_,i)=>`sekigae-v${47+i}`);
 const cache={match:async req=>cacheMap.get(typeof req==="string"?new URL(req,"http://localhost/").href:req.url)?.clone(),put:async()=>{},addAll:async urls=>installed.push(...urls)};
 const context={self:{registration:{scope:origin+"/"},addEventListener:(n,f)=>listeners[n]=f,skipWaiting:async()=>{},clients:{claim:async()=>{}}},
-caches:{open:async()=>cache,keys:async()=>[...oldCaches,"sekigae-v113","other-app"],delete:async k=>deleted.push(k)},
+caches:{open:async()=>cache,keys:async()=>[...oldCaches,"sekigae-v115","other-app"],delete:async k=>deleted.push(k)},
 location:{origin:"http://localhost"},fetch:async()=>{throw Error("offline")},URL,Response};
 vm.runInNewContext(fs.readFileSync("sw.js","utf8"),context);
 (async()=>{
