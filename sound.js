@@ -15,6 +15,7 @@ const BGM_GRID = {
 };
 const BGM_FADE = 1.25;
 const BGM_VOLUME = { main: .36, tension: .44, finale: .6 };
+const SHOW_BGM_BOOST = 1.6;
 const HOME_BGM_VOLUME = .2;
 const MC_BGM_PEAK = .64;
 const MC_BGM_ATTACK = .045;
@@ -23,6 +24,8 @@ const SFX_VOLUME = .85;     // 効果音全体の音量 (BGM とのバランス)
 const MC_RISE_SECONDS = 1.10;
 const MASTER_LOOKAHEAD = .006;  // DynamicsCompressorNode の固定先読み
 const BGM = { loading: new Map(), buffers: new Map(), request: null, playing: null, outgoing: null };
+let showBgmBoost = false;
+let reactionBgmDucked = false;
 const APPLE_MOBILE = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
@@ -295,7 +298,15 @@ function fadeOutBgm(track, fade) {
 }
 
 function bgmHome() {
+  bgmShowBoost(false);
   bgm("main", HOME_BGM_VOLUME);
+}
+
+// 司会の音量とダッキングを保ったまま、通常再生時の曲だけを持ち上げる。
+// 最大トラックゲインは .6 * 1.6 = .96。SE とのミックスには既存のマスターコンプレッサーを通す。
+function bgmShowBoost(enabled) {
+  showBgmBoost = enabled;
+  if (SND.reactionMusic && !reactionBgmDucked) bgmReactionDuck(false);
 }
 
 function cueMcBgm(at) {
@@ -319,9 +330,11 @@ function bgmDuck(ducked, level = 0) {
 }
 
 function bgmReactionDuck(ducked, start = SND.ctx.currentTime) {
+  reactionBgmDucked = ducked;
   const volume = SND.reactionMusic.gain;
   volume.cancelScheduledValues(SND.ctx.currentTime);
-  volume.setTargetAtTime(ducked ? .69 : 1, start, ducked ? .035 : .13);
+  const level = ducked ? .69 : showBgmBoost ? SHOW_BGM_BOOST : 1;
+  volume.setTargetAtTime(level, start, ducked ? .035 : .13);
 }
 
 // 画面の左右位置 (ステージ座標の x) から左右の定位を決める

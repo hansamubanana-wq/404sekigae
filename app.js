@@ -403,6 +403,8 @@ async function swapSeats(key, other) {
 }
 
 /* ---------- 席替え ---------- */
+const FEATURED_ROUNDS = new Map([[3, "crane"], [5, "detour"], [7, "clone"], [9, "swap"], [11, "rebound"]]);
+
 function makeAnnouncementOrder(movable, layout) {
   const order = shuffleArray(movable);
   const finalGroup = [FRONT_ROW.key, ...REAR_EDGE_SEATS];
@@ -482,6 +484,7 @@ async function shuffleSeats(scope = null) {
     if (!scope) crowdAudioMode('entrance');
     const mc = scope ? null : await playMcIntro(unlocked);
     crowdAudioMode('normal');
+    bgmShowBoost(true);
     bgm("main");
     beginMcShow();
     await showStart(movable, mc ?? undefined);
@@ -503,6 +506,7 @@ async function shuffleSeats(scope = null) {
       if (specialRound) crowdAudioMode('silent');
       else { crowdAudioMode('normal'); crowdReact('round', r); }
       const list = rounds[r].map(key => ({ s: seats[key], key }));
+      const featured = !scope && list.length === 2 && FEATURED_ROUNDS.get(r + 1);
       if (r === 0 && mc?.quick) {
         mcTransitionSfx("hit", { vol: .32 });
         shake(.065);
@@ -512,8 +516,8 @@ async function shuffleSeats(scope = null) {
         if (scope && finalRound && list.length >= 3) await arenaDuring(()=>cutTension(hidden.size),["wide"],false,5200);
         try { await announceFrontRow(FRONT_ROW.key, list.filter(x => x.key !== FRONT_ROW.key), { finalRound, beatSync: !scope }); }
         finally { crowdAudioMode('normal'); }
-      } else if (!scope && r === 2 && list.length === 2) {
-        await announcePair(list, { intro: "crane", travel: "spot" });
+      } else if (featured) {
+        await announcePair(list, { intro: featured, travel: "spot" });
       } else if (r === R - 1 && R >= 3) {
         letterbox(true);
         await banner(list.length > 1 ? "最後の2人…" : "最後の1人…", 1500, "alert");
@@ -580,6 +584,51 @@ for (const event of ["click", "touchend", "keydown"]) {
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
+
+async function previewPairEffect(intro) {
+  const originalSeats = seats;
+  const available = realSeatPositions.filter(key => key !== FRONT_ROW.key);
+  const keys = intro === "crane" ? available.slice(0, 2) : [available[1], available.at(-2)];
+  const list = keys.map((key, i) => ({
+    key,
+    s: { no: -1 - i, gender: "boy", name: i ? "テスト二郎" : "テスト一郎", kana: i ? "てすと じろう" : "てすと いちろう" },
+  }));
+  const texture = (s, w, h, options) => {
+    const canvas = makeCanvas(w, h);
+    drawFace(canvas.getContext("2d"), w, h, s, options);
+    return canvasTex(canvas);
+  };
+  setBusy(true);
+  try {
+    seats = { ...seats };
+    for (const { s, key } of list) {
+      seats[key] = s;
+      V.plateTex[s.no] = texture(s, 512, 274, { badge: true });
+      V.cardFaces[s.no] = [texture(s, 640, 342), texture(s, 1024, 548, { label: true, separateLabel: true })];
+    }
+    hidden = new Set(keys);
+    if (intro === "detour") hidden.add(available.at(-3));
+    syncAllSeats();
+    show2Start(list.length);
+    resetPairDeck(list.length);
+    await announcePair(list, { intro, travel: "spot" });
+  } catch (error) {
+    notifyProblem("試写の再生中にエラーが発生しました。", error);
+  } finally {
+    seats = originalSeats;
+    hidden.clear();
+    syncAllSeats();
+    for (const { s } of list) {
+      V.plateTex[s.no]?.dispose();
+      V.cardFaces[s.no]?.forEach(face => face.dispose());
+      delete V.plateTex[s.no];
+      delete V.cardFaces[s.no];
+    }
+    show2End();
+    setBusy(false);
+  }
+}
+
 addEventListener("DOMContentLoaded", () => {
   const sheet = document.getElementById("sheet");
   bindSeatTaps(sheet, (x, y) => {
@@ -601,16 +650,16 @@ addEventListener("DOMContentLoaded", () => {
     document.getElementById("loadProgress").value = number - 1;
     return nextLoadingFrame();
   };
-  const tryCrane = new URLSearchParams(location.search).get("try") === "crane";
+  const preview = new URLSearchParams(location.search).get("try");
   const soundReady = soundInit();
-  if (tryCrane) {
+  if ([...FEATURED_ROUNDS.values()].includes(preview)) {
     addEventListener("click", soundUnlock, { once: true });
     initWorld(() => stage(2, "名札と文字を準備")).then(() => {
       V.renderer.setAnimationLoop(frame);
       document.body.classList.add("ready");
-      return previewCrane();
+      return previewPairEffect(preview);
     }).catch(error => {
-      notifyProblem("クレーンの3D表示を初期化できませんでした。", error);
+      notifyProblem("試写の3D表示を初期化できませんでした。", error);
       worldReady = false;
       document.body.classList.add("fallback");
     }).finally(() => {

@@ -25,6 +25,7 @@ const run = code => vm.runInContext(code, ctx);
 run(load("students.js"));
 run(load("seat-mix.js"));
 run(load("frontrow.js"));
+for (const name of ["detour", "clone", "swap", "rebound"]) run(load(`fx-${name}.js`));
 run(load("pair.js"));
 run(load("director-live.js"));
 const app = load("app.js").split("/* ---------- \u8d77\u52d5 ---------- */")[0];

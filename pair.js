@@ -1198,6 +1198,46 @@ const TRAVEL2 = {
 };
 const TRAVEL_NEEDS = { decoy: 1 };
 
+const PAIR_FEINTS = { detour: feintDetour, clone: feintClone, swap: feintSwap, rebound: feintRebound };
+
+function feintAboveSeat(key, height) {
+  const point = seatW(key);
+  point.y += height;
+  return toLocal(point);
+}
+
+function feintPose(card, position, size, tilt) {
+  card.position.copy(position);
+  card.scale.setScalar(size);
+  card.rotation.set(0, Math.PI, tilt);
+}
+
+async function playPairFeint(effect, list, cards, k, reveal) {
+  const left = Number(plateLocal(list[1].key).x < plateLocal(list[0].key).x);
+  const xs = cards.map(card => card.position.x);
+  const faces = [v3(xs[left], 0, 0), v3(xs[1 - left], 0, 0)];
+  const sizes = { back: k * .67, face: k };
+  const starts = faces.map(face => v3(face.x * (effect === "swap" ? -.68 : .68), V.visH * .08, -.8));
+  cards.forEach(card => { card.visible = true; });
+  sfx("phase", { vol: .4 });
+  await tween(840, t => cards.forEach((card, i) => {
+    const position = starts[i].clone();
+    position.y -= V.visH * .25 * (1 - t);
+    position.z -= 2.2 * (1 - t);
+    feintPose(card, position, lerp(sizes.back * .4, sizes.back, t), 0);
+    setGroupOpacity(card, t);
+  }), ease.out);
+  await PAIR_FEINTS[effect](list, cards, faces, sizes);
+
+  await tween(650, t => cards.forEach(card => { card.rotation.y = Math.PI * (1 - t); }));
+  protectGrooveNames(1600);
+  sfx("jingle_reveal", { vol: .8 });
+  reveal();
+  await sleep(1000);
+  await veil(false, 250);
+  await TRAVEL2.spot(list, cards, { motion: tween });
+}
+
 /* ---------------- 進行 ---------------- */
 let introDeck2 = null, travelDeck2 = null, lastI2 = null, lastT2 = null, pairCount = 0, pairTotal = 0;
 let pairIntroCursor=0,pairTravelCursor=0;
@@ -1225,11 +1265,13 @@ async function announcePair(list, force = {}) {
   try {
   const pending = pendingExcept(list).length;
   const crane = force.intro === "crane";
-  // 第3回で差し替えても、既存の演出順はその回の分だけ進める。
-  let intro=crane ? null : force.intro;
+  const feint = list.length === 2 && Object.hasOwn(PAIR_FEINTS, force.intro);
+  const featured = crane || feint;
+  // 指定演出に差し替えても、既存の演出順はその回の分だけ進める。
+  let intro=featured ? null : force.intro;
   if(!intro&&directorBeatEnabled)[intro,pairIntroCursor]=pairFixedChoice(PAIR_INTRO_ORDER,pairIntroCursor,x=>x!==lastI2&&(Object.hasOwn(INTRO2,x)&&(show2Config.newEffects||!x.startsWith("show2"))||show2Config.newEffects&&x.startsWith("beat:")));
   intro ||= introDeck2.draw(x => x !== lastI2);
-  const forcedTravel = !crane && (ENABLE_CAT || force.travel !== "cats") ? force.travel : null;
+  const forcedTravel = !featured && (ENABLE_CAT || force.travel !== "cats") ? force.travel : null;
   let travel=forcedTravel;
   if(!travel&&directorBeatEnabled)[travel,pairTravelCursor]=pairFixedChoice(PAIR_TRAVEL_ORDER,pairTravelCursor,x=>Object.hasOwn(TRAVEL2,x)&&x!==lastT2&&(ENABLE_CAT||x!=="cats")&&(TRAVEL_NEEDS[x]||0)<=pending);
   travel ||= travelDeck2.draw(x => x !== lastT2 && (TRAVEL_NEEDS[x] || 0) <= pending);
@@ -1246,6 +1288,9 @@ async function announcePair(list, force = {}) {
       await playCraneReveal(list, cards, k,
         () => show2SetPhase("reveal", "NOW REVEALING", list.map(x => x.s.name)),
         release => TRAVEL2.spot(list, cards, { motion: tween, release }));
+    } else if (feint) {
+      await playPairFeint(force.intro, list, cards, k,
+        () => show2SetPhase("reveal", "NOW REVEALING", list.map(x => x.s.name)));
     } else if (handoff) {
       show2SetPhase('reveal','NOW REVEALING',list.map(x=>x.s.name));
     } else if (intro.startsWith("beat:")) {
@@ -1258,7 +1303,7 @@ async function announcePair(list, force = {}) {
     }
     await sleep(force.hold ?? show2Config.holdMs);         // 名前を大きく見せておく
     }
-    if (!crane) {
+    if (!featured) {
       veil(false, 500);
       await TRAVEL2[travel](list, cards, force);
     }

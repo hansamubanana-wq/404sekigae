@@ -1,7 +1,7 @@
 // オフラインでも開けるようにするキャッシュ
 // ・このサイトのファイル: ネットを優先 (更新がすぐ反映される)。つながらないときはキャッシュ
 // ・three.js やフォントなど外部のファイル: キャッシュを優先
-const CACHE = "sekigae-v116";
+const CACHE = "sekigae-v117";
 const VAULT_VIDEO = "media/vault/vault-reveal-v3.mp4?v=4";
 // 金庫演出は動画とパーティーの声をまとめて事前キャッシュする。
 const CORE = [
@@ -24,7 +24,8 @@ const CORE = [
   "vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
   "director.html", "director.css", "director-core.js", "director.js", "director-main-plan.js", "director-tension-plan.js", "director-finale-plan.js", "director-kinetic.js", "director-effects.js", "director-preview.js", "director-accent-map.js", "director-live.js", "arena-presentation.js", "arena.js", "crowd.js", "show2.js", "show2.css", "control.html", "control.js",
   "sounds/_list.json", "manifest.webmanifest", "icons/favicon.ico", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
-  "fx-crane.js", "vault-party.js", "vault-choreo.js", "vault-closeup.js", "desk-vault.js", VAULT_VIDEO, "media/vault-last.webp",
+  "fx-crane.js", "fx-detour.js", "fx-clone.js", "fx-swap.js", "fx-rebound.js",
+  "vault-party.js", "vault-choreo.js", "vault-closeup.js", "desk-vault.js", VAULT_VIDEO, "media/vault-last.webp",
   "media/vault/voice/party-bgm.m4a", "media/vault/voice/caught-bgm.m4a",
   ...["mc1", "mc2", "man1", "mc3", "woman1", "mc6", "mc4", "mc5"].map(name => `media/vault/voice/${name}.wav`),
 ];
