@@ -512,6 +512,8 @@ async function shuffleSeats(scope = null) {
         if (scope && finalRound && list.length >= 3) await arenaDuring(()=>cutTension(hidden.size),["wide"],false,5200);
         try { await announceFrontRow(FRONT_ROW.key, list.filter(x => x.key !== FRONT_ROW.key), { finalRound, beatSync: !scope }); }
         finally { crowdAudioMode('normal'); }
+      } else if (!scope && r === 2 && list.length === 2) {
+        await announcePair(list, { intro: "crane", travel: "spot" });
       } else if (r === R - 1 && R >= 3) {
         letterbox(true);
         await banner(list.length > 1 ? "最後の2人…" : "最後の1人…", 1500, "alert");
@@ -599,7 +601,26 @@ addEventListener("DOMContentLoaded", () => {
     document.getElementById("loadProgress").value = number - 1;
     return nextLoadingFrame();
   };
+  const tryCrane = new URLSearchParams(location.search).get("try") === "crane";
   const soundReady = soundInit();
+  if (tryCrane) {
+    addEventListener("click", soundUnlock, { once: true });
+    initWorld(() => stage(2, "名札と文字を準備")).then(() => {
+      V.renderer.setAnimationLoop(frame);
+      document.body.classList.add("ready");
+      return previewCrane();
+    }).catch(error => {
+      notifyProblem("クレーンの3D表示を初期化できませんでした。", error);
+      worldReady = false;
+      document.body.classList.add("fallback");
+    }).finally(() => {
+      removeEventListener("click", soundUnlock);
+      canStartShuffle = true;
+      document.getElementById("shuffleBtn").disabled = busy;
+      updateSeatTools();
+    });
+    return;
+  }
   const musicReady = bgmPrepare();
   const videoReady = frontRowPrepare();
   initWorld(() => stage(2, "名札と文字を準備"))

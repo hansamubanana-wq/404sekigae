@@ -1170,20 +1170,27 @@ const TRAVEL2 = {
   },
 
   // スポットライト: 暗くなった教室で、ライトが2つの席に止まり、そこへカードが飛ぶ
-  async spot(list, cards) {
+  async spot(list, cards, { motion = directorBeatTween, release } = {}) {
     const roomLight = V.uniforms.uDim;
-    await tween(300, t => { roomLight.value = lerp(1, .4, t); }, ease.out);
+    const cover = V.veilMesh.material;
+    const dim = release ? roomLight.value : 1;
+    const opacity = cover.opacity;
+    await tween(300, t => {
+      roomLight.value = lerp(dim, .4, t);
+      if (release) cover.opacity = lerp(opacity, 0, t);
+    }, ease.out);
     V.spotLock = [0, 1, 2, 3].map(i => seatW(list[i % list.length].key).setY(0));
     V.spotLockAmt = 0;
     sfx("suspense");
     await tween(600, t => { V.spotLockAmt = t; }, ease.inOut);
-    await Promise.all(cards.map((g, i) => {
+    const flights = cards.map((g, i) => {
       const { s, key } = list[i], P = plateLocal(key), p0 = g.position.clone(), s0 = g.scale.x;
       return sleep(i * 200).then(() => {
         sfx("whoosh");
-        return directorBeatTween(950, t => { g.position.copy(bez(p0, p0.clone().lerp(P, .4).add(v3(0, 2.2, 1)), P, t)); g.scale.setScalar(lerp(s0, 1, t)); }, ease.inOut);
+        return motion(950, t => { g.position.copy(bez(p0, p0.clone().lerp(P, .4).add(v3(0, 2.2, 1)), P, t)); g.scale.setScalar(lerp(s0, 1, t)); }, ease.inOut);
       }).then(() => landCard(g, s, key));
-    }));
+    });
+    await Promise.all([release?.(), ...flights]);
     await sleep(600);
     await tween(400, t => { roomLight.value = lerp(.4, 1, t); V.spotLockAmt = 1 - t; }, ease.inOut);
     V.spotLock = null;
@@ -1217,10 +1224,12 @@ async function announcePair(list, force = {}) {
   show2State.canPauseNow = true;
   try {
   const pending = pendingExcept(list).length;
-  let intro=force.intro;
+  const crane = force.intro === "crane";
+  // 第3回で差し替えても、既存の演出順はその回の分だけ進める。
+  let intro=crane ? null : force.intro;
   if(!intro&&directorBeatEnabled)[intro,pairIntroCursor]=pairFixedChoice(PAIR_INTRO_ORDER,pairIntroCursor,x=>x!==lastI2&&(Object.hasOwn(INTRO2,x)&&(show2Config.newEffects||!x.startsWith("show2"))||show2Config.newEffects&&x.startsWith("beat:")));
   intro ||= introDeck2.draw(x => x !== lastI2);
-  const forcedTravel = ENABLE_CAT || force.travel !== "cats" ? force.travel : null;
+  const forcedTravel = !crane && (ENABLE_CAT || force.travel !== "cats") ? force.travel : null;
   let travel=forcedTravel;
   if(!travel&&directorBeatEnabled)[travel,pairTravelCursor]=pairFixedChoice(PAIR_TRAVEL_ORDER,pairTravelCursor,x=>Object.hasOwn(TRAVEL2,x)&&x!==lastT2&&(ENABLE_CAT||x!=="cats")&&(TRAVEL_NEEDS[x]||0)<=pending);
   travel ||= travelDeck2.draw(x => x !== lastT2 && (TRAVEL_NEEDS[x] || 0) <= pending);
@@ -1233,7 +1242,11 @@ async function announcePair(list, force = {}) {
     show2SetPhase("reveal","NEXT REVEAL");focusAnnouncement(list.map(({ key }) => key));
     boostGroove(2100, .24);
     if (!handoff) veil(true, 400);
-    if (handoff) {
+    if (crane) {
+      await playCraneReveal(list, cards, k,
+        () => show2SetPhase("reveal", "NOW REVEALING", list.map(x => x.s.name)),
+        release => TRAVEL2.spot(list, cards, { motion: tween, release }));
+    } else if (handoff) {
       show2SetPhase('reveal','NOW REVEALING',list.map(x=>x.s.name));
     } else if (intro.startsWith("beat:")) {
       await directorChoreographedIntro(intro.slice(5),list,cards,k,force.hold ?? show2Config.holdMs);
@@ -1245,8 +1258,10 @@ async function announcePair(list, force = {}) {
     }
     await sleep(force.hold ?? show2Config.holdMs);         // 名前を大きく見せておく
     }
-    veil(false, 500);
-    await TRAVEL2[travel](list, cards, force);
+    if (!crane) {
+      veil(false, 500);
+      await TRAVEL2[travel](list, cards, force);
+    }
   } finally {
     // 途中で何かあっても、カメラや照明を元に戻し、全員を着地させる
     cards.forEach(dropCard);
