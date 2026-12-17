@@ -875,10 +875,21 @@ function buildDesks() {
     V.scene.add(pivot);
 
     front.userData.key = back.userData.key = key;
+    // 名札の画像自体も彩度を落とせるようにする。通常は従来どおり。
+    const grayUniform = { value: 0 };
+    for (const mesh of [front, back]) {
+      mesh.material.onBeforeCompile = shader => {
+        shader.uniforms.uSeatGray = grayUniform;
+        shader.fragmentShader = "uniform float uSeatGray;\n" + shader.fragmentShader.replace(
+          "#include <map_fragment>",
+          "#include <map_fragment>\nfloat seatLum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(seatLum), uSeatGray);"
+        );
+      };
+    }
     const [row, col] = key.split("-").map(Number);
     V.seat[key] = {
       index, row, col, pivot, motion, flipper, front, back, frame, lock,
-      light: 1, stripColor: new THREE.Color(), glowColor: new THREE.Color(),
+      light: 1, grayUniform, stripColor: new THREE.Color(), glowColor: new THREE.Color(),
       phase: Math.random() * 6.28, base: v3(x, PLATE_Y, z + .12),
     };
     ped.setColorAt(index, V.deskParts.color.setScalar(1));
@@ -933,10 +944,17 @@ function deskGlowLight(light) {
   return lerp(.75, 1, light);
 }
 
+function seatAccentColor(out, base, seat) {
+  const gray = seat.grayUniform.value;
+  out.copy(base).multiplyScalar(deskGlowLight(seat.light));
+  const lum = out.r * .2126 + out.g * .7152 + out.b * .0722;
+  return out.setRGB(lerp(out.r, lum * .17, gray), lerp(out.g, lum * .17, gray), lerp(out.b, lum * .17, gray));
+}
+
 function setDeskStrip(seat, color, intensity = 1) {
   const { strip, color: scratch } = V.deskParts;
   seat.stripColor.copy(color).multiplyScalar(intensity);
-  strip.setColorAt(seat.index, scratch.copy(seat.stripColor).multiplyScalar(deskGlowLight(seat.light)));
+  strip.setColorAt(seat.index, seatAccentColor(scratch, seat.stripColor, seat));
   strip.instanceColor.needsUpdate = true;
 }
 
@@ -952,10 +970,13 @@ function seatLook(key) {
   const { glow, color } = V.deskParts;
   setDeskStrip(o, color.set(isHidden ? 0x8fa3ff : HEX[s.gender]), isHidden ? .35 : 2.4);
   o.glowColor.setHex(isHidden ? 0x6070ff : HEX[s.gender]).multiplyScalar(isHidden ? .08 : .32);
-  glow.setColorAt(o.index, color.copy(o.glowColor).multiplyScalar(deskGlowLight(o.light)));
+  glow.setColorAt(o.index, seatAccentColor(color, o.glowColor, o));
   glow.instanceColor.needsUpdate = true;
   o.frame.visible = isLocked || isSelected;
-  if (o.frame.visible) o.frame.material.color.setHex(isLocked ? HEX.gold : 0x67e8f9).multiplyScalar(1.25 * deskGlowLight(o.light));
+  if (o.frame.visible) {
+    color.setHex(isLocked ? HEX.gold : 0x67e8f9).multiplyScalar(1.25);
+    seatAccentColor(o.frame.material.color, color, o);
+  }
   o.lock.visible = isLocked;
 }
 
@@ -1460,33 +1481,42 @@ function frame(now) {
 function addFrameHook(f) { (V.onFrame ||= new Set()).add(f); return () => V.onFrame.delete(f); }
 
 // 発表対象以外の机と名札を暗くし、文字とネオンの発光は明るめに保つ。
-function focusAnnouncement(keys = [], immediate = false) {
+function focusAnnouncement(keys = [], immediate = false, gray = false) {
   const targets = new Set(keys);
+  gray = Boolean(gray && targets.size);
   const current = V.announcementTargets;
-  if (!immediate && current?.size === targets.size && keys.every(key => current.has(key))) return;
+  if (!immediate && V.announcementGray === gray && current?.size === targets.size && keys.every(key => current.has(key))) return;
   V.announcementTargets = targets;
+  V.announcementGray = gray;
   const transition = V.announcementLight = [];
   for (const [key, seat] of Object.entries(V.seat)) {
-    const light = targets.size && !targets.has(key) ? .55 : 1;
-    if (seat.light !== light) transition.push({ seat, from: seat.light, light });
+    const inactive = targets.size && !targets.has(key);
+    const light = inactive ? (gray ? .19 : .55) : 1;
+    const targetGray = inactive && gray ? 1 : 0;
+    if (seat.light !== light || seat.grayUniform.value !== targetGray)
+      transition.push({ key, seat, from: seat.light, light, fromGray: seat.grayUniform.value, targetGray });
   }
   if (!transition.length) return;
   const { ped, top, strip, glow, color } = V.deskParts;
   const apply = t => {
     if (V.announcementLight !== transition) return;
-    for (const { seat, from, light } of transition) {
-      const previous = seat.light;
+    for (const { key, seat, from, light, fromGray, targetGray } of transition) {
+      const previous = seat.light, previousGray = seat.grayUniform.value;
       const k = seat.light = t === 1 ? light : lerp(from, light, t);
-      const nameLight = lerp(.5, 1, k);
+      const g = seat.grayUniform.value = t === 1 ? targetGray : lerp(fromGray, targetGray, t);
+      const nameLight = lerp(.5, 1, k) * lerp(1, .42, g);
       const glowLight = deskGlowLight(k);
       seat.front.material.color.setScalar(PLATE_FRONT_LIGHT * nameLight);
       seat.back.material.color.setScalar(PLATE_BACK_LIGHT * nameLight);
       seat.lock.material.color.setScalar(nameLight);
-      seat.frame.material.color.multiplyScalar(glowLight / deskGlowLight(previous));
+      if (fromGray || targetGray || previousGray) {
+        color.setHex(seatIsLocked(key) ? HEX.gold : 0x67e8f9).multiplyScalar(1.25);
+        seatAccentColor(seat.frame.material.color, color, seat);
+      } else seat.frame.material.color.multiplyScalar(glowLight / deskGlowLight(previous));
       ped.setColorAt(seat.index, color.setScalar(k));
       top.setColorAt(seat.index, color);
-      strip.setColorAt(seat.index, color.copy(seat.stripColor).multiplyScalar(glowLight));
-      glow.setColorAt(seat.index, color.copy(seat.glowColor).multiplyScalar(glowLight));
+      strip.setColorAt(seat.index, seatAccentColor(color, seat.stripColor, seat));
+      glow.setColorAt(seat.index, seatAccentColor(color, seat.glowColor, seat));
     }
     ped.instanceColor.needsUpdate = top.instanceColor.needsUpdate = true;
     strip.instanceColor.needsUpdate = glow.instanceColor.needsUpdate = true;

@@ -1206,36 +1206,9 @@ function feintAboveSeat(key, height) {
   return toLocal(point);
 }
 
-function feintPose(card, position, size, tilt) {
-  card.position.copy(position);
-  card.scale.setScalar(size);
-  card.rotation.set(0, Math.PI, tilt);
-}
-
 async function playPairFeint(effect, list, cards, k, reveal) {
-  const left = Number(plateLocal(list[1].key).x < plateLocal(list[0].key).x);
-  const xs = cards.map(card => card.position.x);
-  const faces = [v3(xs[left], 0, 0), v3(xs[1 - left], 0, 0)];
-  const sizes = { back: k * .67, face: k };
-  const starts = faces.map(face => v3(face.x * (effect === "swap" ? -.68 : .68), V.visH * .08, -.8));
-  cards.forEach(card => { card.visible = true; });
-  sfx("phase", { vol: .4 });
-  await tween(840, t => cards.forEach((card, i) => {
-    const position = starts[i].clone();
-    position.y -= V.visH * .25 * (1 - t);
-    position.z -= 2.2 * (1 - t);
-    feintPose(card, position, lerp(sizes.back * .4, sizes.back, t), 0);
-    setGroupOpacity(card, t);
-  }), ease.out);
-  await PAIR_FEINTS[effect](list, cards, faces, sizes);
-
-  await tween(650, t => cards.forEach(card => { card.rotation.y = Math.PI * (1 - t); }));
-  protectGrooveNames(1600);
-  sfx("jingle_reveal", { vol: .8 });
-  reveal();
-  await sleep(1000);
-  await veil(false, 250);
-  await TRAVEL2.spot(list, cards, { motion: tween });
+  // すべて名前公開から着地まで、各演出が一貫して担当する。
+  await PAIR_FEINTS[effect](list, cards, k, reveal);
 }
 
 /* ---------------- 進行 ---------------- */

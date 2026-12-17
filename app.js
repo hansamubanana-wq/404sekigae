@@ -588,7 +588,22 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
 async function previewPairEffect(intro) {
   const originalSeats = seats;
   const available = realSeatPositions.filter(key => key !== FRONT_ROW.key);
-  const keys = intro === "crane" ? available.slice(0, 2) : [available[1], available.at(-2)];
+  let keys = intro === "crane" ? available.slice(0, 2) : [available[1], available.at(-2)];
+  if (intro === "detour") {
+    // 試写も左右両端だけに固定しない。番号指定で3通りの配置を確認できる。
+    const cases = [[[.25, .25], [.55, .68]], [[.1, .7], [.75, .32]], [[.55, .1], [.4, .9]]];
+    const variant = Number(new URLSearchParams(location.search).get("case")) || 1;
+    const selected = cases[Math.max(0, Math.min(cases.length - 1, Math.floor(variant) - 1))];
+    const pool = available.filter(key => !REAR_EDGE_SEATS.includes(key));
+    keys = selected.map(([r, c]) => {
+      const distance = key => {
+        const [row, col] = key.split("-").map(Number);
+        return (row - r * (rows - 1)) ** 2 + (col - c * (cols - 1)) ** 2;
+      };
+      pool.sort((a, b) => distance(a) - distance(b) || a.localeCompare(b));
+      return pool.shift();
+    });
+  }
   const list = keys.map((key, i) => ({
     key,
     s: { no: -1 - i, gender: "boy", name: i ? "テスト二郎" : "テスト一郎", kana: i ? "てすと じろう" : "てすと いちろう" },
@@ -607,10 +622,33 @@ async function previewPairEffect(intro) {
       V.cardFaces[s.no] = [texture(s, 640, 342), texture(s, 1024, 548, { label: true, separateLabel: true })];
     }
     hidden = new Set(keys);
-    if (intro === "detour") hidden.add(available.at(-3));
+    if (intro === "detour") {
+      const priorCount = Math.min(8, Math.max(0, realSeatPositions.length - 4));
+      const keep = new Set([...keys, ...detourSeatKeys(list, available), FRONT_ROW.key, ...REAR_EDGE_SEATS]);
+      const confirmed = new Set(realSeatPositions.filter(key => !keep.has(key)).slice(0, priorCount));
+      hidden = new Set(realSeatPositions.filter(key => !confirmed.has(key)));
+    }
+    if (intro === "clone") {
+      // 第7回開始時点の残り人数を再現し、前の試写と同じ分身先を残す。
+      const priorCount = Math.min(12, Math.max(0, realSeatPositions.length - 6));
+      const keep = new Set([...keys, ...cloneSeatKeys(list, available), FRONT_ROW.key, ...REAR_EDGE_SEATS]);
+      const confirmed = new Set(realSeatPositions.filter(key => !keep.has(key)).slice(0, priorCount));
+      hidden = new Set(realSeatPositions.filter(key => !confirmed.has(key)));
+    }
+    if (intro === "swap" || intro === "rebound") {
+      const priorCount = intro === "swap" ? 16 : 20;
+      const keep = new Set([...keys, FRONT_ROW.key, ...REAR_EDGE_SEATS]);
+      const confirmed = new Set(realSeatPositions.filter(key => !keep.has(key)).slice(0, priorCount));
+      hidden = new Set(realSeatPositions.filter(key => !confirmed.has(key)));
+    }
     syncAllSeats();
-    show2Start(list.length);
-    resetPairDeck(list.length);
+    updateStatus();
+    const fullContext = ["clone", "detour", "swap", "rebound"].includes(intro);
+    const total = fullContext ? realSeatPositions.length : list.length;
+    show2Start(total);
+    if (fullContext) show2Round();
+    resetPairDeck(total);
+    if (fullContext) pairCount = total - hidden.size;
     await announcePair(list, { intro, travel: "spot" });
   } catch (error) {
     notifyProblem("試写の再生中にエラーが発生しました。", error);
@@ -654,9 +692,21 @@ addEventListener("DOMContentLoaded", () => {
   const soundReady = soundInit();
   if ([...FEATURED_ROUNDS.values()].includes(preview)) {
     addEventListener("click", soundUnlock, { once: true });
-    initWorld(() => stage(2, "名札と文字を準備")).then(() => {
+    initWorld(() => stage(2, "名札と文字を準備")).then(async () => {
       V.renderer.setAnimationLoop(frame);
       document.body.classList.add("ready");
+      if (["clone", "detour", "swap", "rebound"].includes(preview) && new URLSearchParams(location.search).get("sound") === "1") {
+        await soundReady;
+        const button = document.createElement("button");
+        button.textContent = "タップして音ありで試写";
+        Object.assign(button.style, { position: "fixed", left: "50%", top: "50%", transform: "translate(-50%, -50%)",
+          zIndex: "9999", padding: "18px 26px", borderRadius: "16px", border: "1px solid #a6d8ff",
+          background: "#18243d", color: "#fff", fontSize: "20px", fontWeight: "bold" });
+        document.body.appendChild(button);
+        await new Promise(resolve => button.addEventListener("click", () => {
+          Promise.resolve(soundUnlock()).finally(() => { button.remove(); resolve(); });
+        }, { once: true }));
+      }
       return previewPairEffect(preview);
     }).catch(error => {
       notifyProblem("試写の3D表示を初期化できませんでした。", error);
