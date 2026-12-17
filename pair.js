@@ -1198,7 +1198,77 @@ const TRAVEL2 = {
 };
 const TRAVEL_NEEDS = { decoy: 1 };
 
-const PAIR_FEINTS = { detour: feintDetour, clone: feintClone, swap: feintSwap, rebound: feintRebound, suction: feintSuction, "cat-chase": feintCatChase };
+const PAIR_FEINTS = { detour: feintDetour, clone: feintClone, swap: feintSwap, rebound: feintRebound, suction: feintSuction, toast: feintToast, rabbit: feintRabbit, "cat-chase": feintCatChase };
+
+// コント用の小道具。カード本体や共有テクスチャは破棄対象に含めない。
+function pairProps() {
+  const root = new THREE.Group(), assets = new Set();
+  V.stage.add(root);
+  const own = asset => { assets.add(asset); return asset; };
+  const ball = own(new THREE.SphereGeometry(1, 24, 16));
+  // 大きな面が会場の反射で白飛びしないよう、視線と法線に対して固定した照明を使う。
+  const paint = color => own(new THREE.ShaderMaterial({
+    uniforms: { tint: { value: new THREE.Color(color) } },
+    vertexShader: `
+      varying vec3 n;
+      void main() {
+        n = normalMatrix * normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `
+      varying vec3 n;
+      uniform vec3 tint;
+      void main() {
+        vec3 N = normalize(n);
+        float key = max(0., dot(N, vec3(-.38,.55,.74)));
+        float gloss = pow(max(0., dot(N, normalize(vec3(-.27,.44,1.)))), 36.);
+        float rim = pow(1.-abs(N.z), 3.);
+        vec3 color = tint * (.34 + .66 * key) + .23 * gloss + rim * vec3(.07,.14,.22);
+        gl_FragColor = vec4(min(color, vec3(.88)), 1.);
+      }`
+  }));
+  const light = (color, power = 1) => own(new THREE.MeshBasicMaterial({color: hdr(color, power)}));
+  function put(parent, object, x, y, z) {
+    parent.add(object);
+    object.position.set(x, y, z);
+    return object;
+  }
+  const group = (parent, x=0, y=0, z=0) => put(parent, new THREE.Group(), x, y, z);
+  function mesh(parent, geometry, material, x, y, z, w=1, h=w, d=w) {
+    const m = put(parent, new THREE.Mesh(own(geometry), material), x, y, z);
+    m.scale.set(w, h, d);
+    return m;
+  }
+  function oval(parent, material, x, y, z, w, h, d) {
+    return mesh(parent, ball, material, x, y, z, w, h, d);
+  }
+  function sound(file, vol, rate=1, pan=0) {
+    const buffer = SND.buf[file + ".mp3"];
+    if (buffer && SND.ctx?.state === "running") playSfxBuffer(buffer, {vol, rate, pan});
+  }
+  function dispose() {
+    root.removeFromParent();
+    assets.forEach(resource => resource.dispose());
+  }
+  return {root, paint, light, group, mesh, oval, sound, dispose};
+}
+
+// 名札と抽選結果を組にしたまま投影位置の左から並べる。
+function pairDelivery(list, cards) {
+  return list.map(({s,key}, i) => {
+    const end = plateLocal(key);
+    return {s, key, card:cards[i], screenX:end.x / (1-end.z/STAGE_D)};
+  }).sort((a,b) => a.screenX-b.screenX).map((a,i) => ({...a, side:i ? 1 : -1}));
+}
+
+// 画面上の始点・幅から実席へ。小道具も同じ変換を使って手渡す。
+function pairDeliveryPose(a, startX, startY, size, u, dx, dy, onStage=false) {
+  const end = plateLocal(a.key), depth = 1-end.z/STAGE_D;
+  const z = onStage ? 0 : end.z*u, factor = 1-z/STAGE_D;
+  a.card.position.set((lerp(startX,end.x/depth,u)+dx)*factor,
+    (lerp(startY,end.y/depth,u)+dy)*factor,z);
+  a.card.scale.setScalar(lerp(size,1/depth,u)*factor);
+}
 
 function feintAboveSeat(key, height) {
   const point = seatW(key);

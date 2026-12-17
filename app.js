@@ -403,7 +403,7 @@ async function swapSeats(key, other) {
 }
 
 /* ---------- 席替え ---------- */
-const FEATURED_ROUNDS = new Map([[3, "crane"], [5, "detour"], [7, "clone"], [9, "swap"], [11, "rebound"], [13, "suction"]]);
+const FEATURED_ROUNDS = new Map([[3, "crane"], [5, "detour"], [7, "clone"], [9, "swap"], [11, "rebound"], [13, "suction"], [15, "toast"], [17, "rabbit"]]);
 
 function makeAnnouncementOrder(movable, layout) {
   const order = shuffleArray(movable);
@@ -589,9 +589,9 @@ async function previewPairEffect(intro) {
   const originalSeats = seats;
   const available = realSeatPositions.filter(key => key !== FRONT_ROW.key);
   let keys = intro === "crane" ? available.slice(0, 2) : [available[1], available.at(-2)];
-  if (intro === "detour" || (intro === "suction" && new URLSearchParams(location.search).has("case"))) {
+  if (intro === "detour" || (["suction", "toast", "rabbit"].includes(intro) && new URLSearchParams(location.search).has("case"))) {
     // 試写も左右両端だけに固定しない。番号指定で3通りの配置を確認できる。
-    const cases = intro === "suction"
+    const cases = intro !== "detour"
       ? [[[.4, .5], [.6, .5]], [[.4, .83], [.4, .67]], [[.8, 0], [.2, 1]]]
       : [[[.25, .25], [.55, .68]], [[.1, .7], [.75, .32]], [[.55, .1], [.4, .9]]];
     const variant = Number(new URLSearchParams(location.search).get("case")) || 1;
@@ -637,15 +637,16 @@ async function previewPairEffect(intro) {
       const confirmed = new Set(realSeatPositions.filter(key => !keep.has(key)).slice(0, priorCount));
       hidden = new Set(realSeatPositions.filter(key => !confirmed.has(key)));
     }
-    if (["swap", "rebound", "suction", "cat-chase"].includes(intro)) {
-      const priorCount = intro === "swap" ? 16 : intro === "rebound" ? 20 : 24;
+    if (["swap", "rebound", "suction", "toast", "rabbit", "cat-chase"].includes(intro)) {
+      const round = [...FEATURED_ROUNDS].find(([, effect]) => effect === intro)?.[0] ?? 13;
+      const priorCount = (round - 1) * 2;
       const keep = new Set([...keys, FRONT_ROW.key, ...REAR_EDGE_SEATS]);
       const confirmed = new Set(realSeatPositions.filter(key => !keep.has(key)).slice(0, priorCount));
       hidden = new Set(realSeatPositions.filter(key => !confirmed.has(key)));
     }
     syncAllSeats();
     updateStatus();
-    const fullContext = ["clone", "detour", "swap", "rebound", "suction", "cat-chase"].includes(intro);
+    const fullContext = Object.hasOwn(PAIR_FEINTS, intro);
     const total = fullContext ? realSeatPositions.length : list.length;
     show2Start(total);
     if (fullContext) show2Round();
@@ -697,7 +698,7 @@ addEventListener("DOMContentLoaded", () => {
     initWorld(() => stage(2, "名札と文字を準備")).then(async () => {
       V.renderer.setAnimationLoop(frame);
       document.body.classList.add("ready");
-      if (["clone", "detour", "swap", "rebound", "suction", "cat-chase"].includes(preview) && new URLSearchParams(location.search).get("sound") === "1") {
+      if (Object.hasOwn(PAIR_FEINTS, preview) && new URLSearchParams(location.search).get("sound") === "1") {
         await soundReady;
         const button = document.createElement("button");
         button.textContent = "タップして音ありで試写";
@@ -709,6 +710,8 @@ addEventListener("DOMContentLoaded", () => {
           Promise.resolve(soundUnlock()).finally(() => { button.remove(); resolve(); });
         }, { once: true }));
       }
+      // 無音の単独試写でも初回描画が前振りの時間を使い切らないようにする。
+      if (preview === "toast" || preview === "rabbit") await nextLoadingFrame();
       return previewPairEffect(preview);
     }).catch(error => {
       notifyProblem("試写の3D表示を初期化できませんでした。", error);

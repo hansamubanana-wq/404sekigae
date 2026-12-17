@@ -25,13 +25,41 @@ const run = code => vm.runInContext(code, ctx);
 run(load("students.js"));
 run(load("seat-mix.js"));
 run(load("frontrow.js"));
-for (const name of ["detour", "clone", "swap", "rebound", "cat-chase", "suction"]) run(load(`fx-${name}.js`));
+for (const name of ["detour", "clone", "swap", "rebound", "cat-chase", "suction", "toast", "rabbit"]) run(load(`fx-${name}.js`));
 run(load("pair.js"));
 run(load("director-live.js"));
 const app = load("app.js").split("/* ---------- \u8d77\u52d5 ---------- */")[0];
 assert.ok(app.length < load("app.js").length);
 run(app);
+assert.equal(run('FEATURED_ROUNDS.get(17) === "rabbit" && PAIR_FEINTS.rabbit === feintRabbit'), true);
+assert.equal(run('FEATURED_ROUNDS.get(15) === "toast" && PAIR_FEINTS.toast === feintToast'), true);
 assert.equal(run('FEATURED_ROUNDS.get(13) === "suction" && PAIR_FEINTS.suction === feintSuction'), true);
+// 投影上の左右が発表順と逆でも、各カードが本人の実席に同じ見かけの幅で重なる。
+const projection = Object.assign(ctx, {
+  STAGE_D: 9, lerp: (a,b,t) => a+(b-a)*t,
+  plateLocal: key => key === "right" ? {x:4,y:1,z:-9} : {x:-3,y:-2,z:-6},
+});
+const deliveryList = [{key:"right",s:1},{key:"left",s:2}];
+const mockCards = deliveryList.map(({s}) => ({
+  s, position: {set(x,y,z) { Object.assign(this,{x,y,z}); }},
+  scale: {setScalar(x) { this.x=x; }},
+}));
+const deliveries = projection.pairDelivery(deliveryList,mockCards);
+assert.equal(deliveries[0].key,"left");
+for (const a of deliveries) {
+  assert.equal(a.card.s,a.s);
+  for (const onStage of [false,true]) {
+    projection.pairDeliveryPose(a,a.side*2,-1,2,1,0,0,onStage);
+    const end = projection.plateLocal(a.key), p = a.card.position;
+    const projected = (x,z) => x/(1-z/projection.STAGE_D);
+    assert.ok(Math.abs(projected(p.x,p.z)-projected(end.x,end.z))<1e-9);
+    assert.ok(Math.abs(projected(p.y,p.z)-projected(end.y,end.z))<1e-9);
+    assert.ok(Math.abs(projected(a.card.scale.x,p.z)-projected(1,end.z))<1e-9);
+  }
+}
+delete ctx.STAGE_D;
+delete ctx.lerp;
+delete ctx.plateLocal;
 const specialRound = run(`(() => {
   const base = createInitialSeats();
   const savedRandom = Math.random;
