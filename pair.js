@@ -1198,7 +1198,7 @@ const TRAVEL2 = {
 };
 const TRAVEL_NEEDS = { decoy: 1 };
 
-const PAIR_FEINTS = { detour: feintDetour, clone: feintClone, swap: feintSwap, rebound: feintRebound };
+const PAIR_FEINTS = { detour: feintDetour, clone: feintClone, swap: feintSwap, rebound: feintRebound, suction: feintSuction, "cat-chase": feintCatChase };
 
 function feintAboveSeat(key, height) {
   const point = seatW(key);

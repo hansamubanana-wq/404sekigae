@@ -25,12 +25,13 @@ const run = code => vm.runInContext(code, ctx);
 run(load("students.js"));
 run(load("seat-mix.js"));
 run(load("frontrow.js"));
-for (const name of ["detour", "clone", "swap", "rebound"]) run(load(`fx-${name}.js`));
+for (const name of ["detour", "clone", "swap", "rebound", "cat-chase", "suction"]) run(load(`fx-${name}.js`));
 run(load("pair.js"));
 run(load("director-live.js"));
 const app = load("app.js").split("/* ---------- \u8d77\u52d5 ---------- */")[0];
 assert.ok(app.length < load("app.js").length);
 run(app);
+assert.equal(run('FEATURED_ROUNDS.get(13) === "suction" && PAIR_FEINTS.suction === feintSuction'), true);
 const specialRound = run(`(() => {
   const base = createInitialSeats();
   const savedRandom = Math.random;
