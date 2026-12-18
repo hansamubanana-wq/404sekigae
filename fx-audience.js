@@ -272,23 +272,29 @@ function audienceDealer(state) {
   };
 }
 
-let cupCallBuffer;
-async function prepareCupCall() {
+const cupVoices = new Map();
+async function prepareCupVoice(path) {
   if (!SND.ctx) return null;
-  if (!cupCallBuffer) {
-    cupCallBuffer = await loadMcAsset("最前列中央のコール",
-      signal => decodeMcVoice(SND.ctx,"media/vault/voice/mc5.wav",signal));
+  if (!cupVoices.has(path)) {
+    const buffer = await loadMcAsset(path,signal=>decodeMcVoice(SND.ctx,path,signal));
+    if (buffer) cupVoices.set(path,buffer);
+    return buffer;
   }
-  return cupCallBuffer;
+  return cupVoices.get(path);
 }
 
 async function callCupPosition(rig,state,buffer) {
   const label = document.createElement("div");
   label.className = "caption cup-call";
   label.textContent = rig.front ? "最前列中央は…" : "中央のカップに注目！";
+  await speakAtCups(state,label,buffer,1480);
+}
+
+// 予告・座席コール・問いかけの字幕とマイク、口の動きを同じ音源に合わせる。
+async function speakAtCups(state,label,buffer,minimumMs) {
   let audio;
   try {
-    if (buffer) await tween(260,t=>state.talk=t);
+    if (buffer && SND.ctx?.state === "running") await tween(260,t=>state.talk=t);
     document.body.append(label);
     if (buffer && SND.ctx?.state === "running") {
       bgmDuck(true,.24);
@@ -298,12 +304,13 @@ async function callCupPosition(rig,state,buffer) {
       state.bands = new Uint8Array(state.meter.frequencyBinCount);
       audio = playSfxBuffer(buffer,{vol:1,rate:TIME_SCALE,meter:state.meter});
     }
-    const ms = audio ? buffer.duration*1000 : 1480;
+    const ms = audio ? buffer.duration*1000 : minimumMs;
     await tween(ms,t=>{
       state.aim = .18*Math.sin(Math.PI*t);
       state.sweep = .6*Math.sin(Math.PI*t);
     },ease.linear);
     if (state.talk) await tween(250,t=>state.talk=1-t);
+    if (ms < minimumMs) await sleep(minimumMs-ms);
   } finally {
     label.remove();
     state.meter?.disconnect();
@@ -313,7 +320,7 @@ async function callCupPosition(rig,state,buffer) {
   }
 }
 
-async function cupPrompt(rig,remember) {
+async function cupPrompt(rig,state,remember) {
   const panel = document.createElement("div");
   panel.className = "cup-prompt "+(remember ? "cup-memory" : "cup-question");
   const title = document.createElement("strong");
@@ -331,9 +338,8 @@ async function cupPrompt(rig,remember) {
     }
   }
   panel.append(row);
-  document.body.append(panel);
-  try { await sleep(remember ? 3500 : 3700); }
-  finally { panel.remove(); }
+  const voice = await (remember ? rig.reminder : rig.question);
+  await speakAtCups(state,panel,voice,remember ? 3500 : 3700);
 }
 
 // 伏せた名札を胸元でめくり、読める間を置いてから対応するカップの前へ置く。
@@ -361,7 +367,7 @@ async function presentCupNames(rig,state) {
     });
     sfx("land",{vol:.30,pan:home,rate:1+i*.1});
   }
-  await cupPrompt(rig,true);
+  await cupPrompt(rig,state,true);
 }
 
 const CUP_ROLL_MS = 2280;
@@ -545,7 +551,9 @@ async function announceFinalCups(keys) {
     stopMcReaction();
     focusAnnouncement(keys);
     const audio = cupRevealAudio();
-    const call = rig.front ? prepareCupCall() : null;
+    rig.reminder = prepareCupVoice("media/mc/cup-remember.wav");
+    rig.question = prepareCupVoice(rig.front ? "media/mc/cup-question.wav" : "media/mc/cup-question-alt.wav");
+    const call = rig.front ? prepareCupVoice("media/vault/voice/mc5.wav") : null;
     slots.forEach(e=>{ cover(e,0); e.card.visible = false; });
     await Promise.all([camGo(shot(.24,2.05),950),tween(850,t=>state.mix=t)]);
     await presentCupNames(rig,state);
@@ -561,7 +569,7 @@ async function announceFinalCups(keys) {
     state.slide = 0;
     const lastAim = state.aim;
     await tween(140,t=>state.aim=lerp(lastAim,x(1),t));
-    await cupPrompt(rig,false);
+    await cupPrompt(rig,state,false);
     await openMiddleCup(rig,state,shot,audio);
     await settleSideCups(rig,state,shot);
     await landMiddleCup(rig,state,audio);

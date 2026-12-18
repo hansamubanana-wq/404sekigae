@@ -5,7 +5,7 @@ const origin="http://localhost", vaultVideo="media/vault/vault-reveal-v3.mp4?v=6
 const oldCaches=[...Array.from({length:65},(_,i)=>`sekigae-v${47+i}`),"sekigae-v115","sekigae-v116","sekigae-v117","sekigae-v118","sekigae-v119","sekigae-v120","sekigae-v121","sekigae-v122","sekigae-v123","sekigae-v124","sekigae-v125","sekigae-v126","sekigae-v127","sekigae-v128","sekigae-v129","sekigae-v130","sekigae-v131","sekigae-v132","sekigae-v133","sekigae-v134","sekigae-v135","sekigae-v136","sekigae-v137","sekigae-v138"];
 const cache={match:async req=>cacheMap.get(typeof req==="string"?new URL(req,"http://localhost/").href:req.url)?.clone(),put:async()=>{},addAll:async urls=>installed.push(...urls)};
 const context={self:{registration:{scope:origin+"/"},addEventListener:(n,f)=>listeners[n]=f,skipWaiting:async()=>{},clients:{claim:async()=>{}}},
-caches:{open:async()=>cache,keys:async()=>[...oldCaches,"sekigae-v141","other-app"],delete:async k=>deleted.push(k)},
+caches:{open:async()=>cache,keys:async()=>[...oldCaches,"sekigae-v142","other-app"],delete:async k=>deleted.push(k)},
 location:{origin:"http://localhost"},fetch:async()=>{throw Error("offline")},URL,Response};
 vm.runInNewContext(fs.readFileSync("sw.js","utf8"),context);
 (async()=>{
