@@ -1,8 +1,8 @@
 // オフラインでも開けるようにするキャッシュ
 // ・このサイトのファイル: ネットを優先 (更新がすぐ反映される)。つながらないときはキャッシュ
 // ・three.js やフォントなど外部のファイル: キャッシュを優先
-const CACHE = "sekigae-v126";
-const VAULT_VIDEO = "media/vault/vault-reveal-v3.mp4?v=4";
+const CACHE = "sekigae-v127";
+const VAULT_VIDEO = "media/vault/vault-reveal-v3.mp4?v=5";
 // 金庫演出は動画とパーティーの声をまとめて事前キャッシュする。
 const CORE = [
   "./", "index.html", "style.css", "students.js", "seat-mix.js", "sound.js", "app.js", "stage-arch.js", "dj-booth.js", "finale-fx.js", "render-budget.js", "world.js", "models.js", "mc-model.js", "mc-suit.js", "mc.js", "groove.js", "extras.js", "frontrow.js", "pair.js", "show.js",

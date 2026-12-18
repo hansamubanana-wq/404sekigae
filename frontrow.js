@@ -2,7 +2,7 @@
 // 最前列中央の発表: 前振り → 金庫動画 → 締め → 名前カードの着地
 const FRONT_ROW = {
   key: `0-${(cols - 1) / 2}`,  // 最前列 (教卓側の1列目) の中央の席
-  src: "media/vault/vault-reveal-v3.mp4?v=4",
+  src: "media/vault/vault-reveal-v3.mp4?v=5",
   still: "media/vault-last.webp",
   duration: 36.6,
   nameX: .505,
