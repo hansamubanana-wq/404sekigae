@@ -105,6 +105,7 @@ function playSfxBuffer(buf, o = {}) {
   src.loop = !!o.loop;
   const g = ctx.createGain();
   g.gain.value = (o.vol ?? 1) * SFX_VOLUME;
+  if (o.meter) src.connect(o.meter);
   let node = src.connect(g);
   if (o.lowpass) {
     const filter = ctx.createBiquadFilter();

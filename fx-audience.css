@@ -20,3 +20,28 @@
   bottom:8vh; letter-spacing:.05em; font-size:min(6vw,5vh); font-weight:900;
   text-shadow:0 1px 4px #000,0 0 8px #000;
 }
+
+.caption.cup-call {
+  bottom:4vh; font-size:min(7vw,6.4vh); font-weight:900; letter-spacing:.06em;
+  text-shadow:0 2px 5px #000,0 0 12px #000;
+}
+
+@media (min-aspect-ratio: 4/5) {
+  .audience-vote {
+    display:grid; grid-template-columns:1.4fr repeat(3,1fr);
+    gap:1vh .8vw; bottom:2vh; max-width:163vh;
+  }
+  .audience-vote strong {
+    display:grid;place-items:center;background:#071127ed;border-radius:.55em;
+    font-size:min(2.7vw,3.9vh);white-space:nowrap;
+  }
+  .audience-vote button {
+    width:100%; min-width:0; height:8.2vh; padding:0 .2em;
+    font-size:min(2.45vw,3.6vh); line-height:1.05;
+  }
+  .audience-vote div {grid-column:1/-1;width:100%}
+  .caption.audience-answer {bottom:2.2vh;line-height:1.2}
+}
+.caption.cup-call,.caption.audience-answer {
+  background:linear-gradient(90deg,transparent,#040818ee 25% 75%,transparent);
+}

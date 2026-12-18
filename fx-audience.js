@@ -42,6 +42,27 @@ function audienceBooth(list) {
     }
     return {entry,token,card,cup};
   });
+  // カップの親ではなく、教卓の前縁に固定。上向きの印は常に中央の位置を指す。
+  const front = list[1].key === FRONT_ROW.key;
+  const sign = makeCanvas(768,186);
+  const ink = sign.getContext("2d");
+  ink.fillStyle = "#ffcf58";
+  ink.beginPath();
+  ink.roundRect(3,30,762,153,24);
+  ink.fill();
+  ink.beginPath();
+  ink.moveTo(344,34); ink.lineTo(384,0); ink.lineTo(424,34); ink.fill();
+  ink.fillStyle = "#10182c";
+  ink.font = '900 115px "M PLUS Rounded 1c","Yu Gothic",sans-serif';
+  ink.textAlign = "center";
+  ink.textBaseline = "middle";
+  ink.fillText(front ? "最前列中央" : "中央のカップ",384,110,712);
+  const plaque = new THREE.Mesh(keep(new THREE.PlaneGeometry(.81,.196)),
+    keep(new THREE.MeshBasicMaterial({map:keep(canvasTex(sign)),transparent:true,toneMapped:false})));
+  plaque.position.set(0,-.057,.649);
+  plaque.rotation.x = -.24;
+  plaque.visible = false;
+  group.add(plaque);
   const mark = new THREE.Mesh(keep(new THREE.BoxGeometry(gap*.87,.025,.045)),gold);
   mark.position.set(x(1),.003,.365);
   mark.visible = false;
@@ -89,7 +110,7 @@ function audienceBooth(list) {
     keyLight.intensity = .68*t;
     light.intensity = 1.15-.86*t;
   }
-  return {group,slots,mark,moves,swap,cover,x,gap,trim,spotlight,shower,dispose() {
+  return {group,slots,mark,plaque,front,moves,swap,cover,x,gap,trim,spotlight,shower,dispose() {
     foil.dispose();
     slots.forEach(({card}) => dropCard(card));
     group.removeFromParent();
@@ -106,15 +127,17 @@ function audienceDealer(state) {
   const mic = arms[0].mic;
   const remove = addFrameHook((dt,time) => {
     actor.visible = true;
-    poseMcWaiting(h,time,0,0,false);
+    const talk = state.talk;
+    const voice = state.meter ? mcVoiceLevel(state.meter,state.wave,state.bands,h.voiceShape) : 0;
+    poseMcWaiting(h,time,voice,0,false);
     const {mix,aim,sweep,lift} = state;
     actor.scale.copy(scale).multiplyScalar(1+.17*mix);
     actor.position.set(lerp(start.x,aim*.54,mix),start.y,lerp(start.z,PODIUM_Z-.72,mix));
-    head.rotation.x = (.10+.19*sweep-.15*state.present)*mix;
+    head.rotation.x = (.10+.19*sweep-.15*state.present-.13*talk+.035*voice)*mix;
     head.rotation.y = .36*aim;
     body.rotation.x = (.055+.065*sweep)*mix;
     body.position.x = .08*aim;
-    mic.visible = mix < .35;
+    mic.visible = mix < .35 || talk > .08;
     if (mix < .01) return;
     for (const arm of arms) {
       const side = arm.side;
@@ -126,6 +149,12 @@ function audienceDealer(state) {
       placeMcArm(h,arm,lerp(side*.34,wristX,mix),lerp(.84,wristY,mix),
         lerp(.05,lerp(.24+.25*reach,.48,grip),mix));
       orientMcHand(h,arm.palm,h.axis.set(-side*.25,-.57,1).normalize(),side*1.1);
+    }
+    if (talk > 0) {
+      const hand = arms[0].palm.position;
+      placeMcArm(h,arms[0],lerp(hand.x,-.165,talk),lerp(hand.y,1.42,talk),lerp(hand.z,.37,talk));
+      placeMcArm(h,arms[1],.36-.22*talk,1.22+.055*talk,.24+.235*talk);
+      poseMcHands(h,talk,talk,0);
     }
     arms[1].open.visible = true;
     arms[1].fist.visible = false;
@@ -139,6 +168,49 @@ function audienceDealer(state) {
     mic.visible = true;
     poseMcWaiting(h,V.time,0,0,false);
   };
+}
+
+let cupCallBuffer;
+async function prepareCupCall() {
+  if (!SND.ctx) return null;
+  if (!cupCallBuffer) {
+    cupCallBuffer = await loadMcAsset("最前列中央のコール",
+      signal => decodeMcVoice(SND.ctx,"media/vault/voice/mc5.wav",signal));
+  }
+  return cupCallBuffer;
+}
+
+async function callCupPosition(rig,state,buffer) {
+  rig.plaque.visible = true;
+  rig.mark.visible = true;
+  const label = document.createElement("div");
+  label.className = "caption cup-call";
+  label.textContent = rig.front ? "最前列中央は…" : "中央のカップに注目！";
+  let audio;
+  try {
+    if (buffer) await tween(260,t=>state.talk=t);
+    document.body.append(label);
+    if (buffer && SND.ctx?.state === "running") {
+      bgmDuck(true,.24);
+      state.meter = SND.ctx.createAnalyser();
+      state.meter.fftSize = 512;
+      state.wave = new Float32Array(state.meter.fftSize);
+      state.bands = new Uint8Array(state.meter.frequencyBinCount);
+      audio = playSfxBuffer(buffer,{vol:1,rate:TIME_SCALE,meter:state.meter});
+    }
+    const ms = audio ? buffer.duration*1000 : 1480;
+    await tween(ms,t=>{
+      state.aim = .18*Math.sin(Math.PI*t);
+      state.sweep = .6*Math.sin(Math.PI*t);
+    },ease.linear);
+    if (state.talk) await tween(250,t=>state.talk=1-t);
+  } finally {
+    label.remove();
+    state.meter?.disconnect();
+    state.meter = null;
+    state.talk = state.aim = state.sweep = 0;
+    if (audio) { audio.stop(.04); bgmDuck(false); }
+  }
 }
 
 async function audienceGuess(entries) {
@@ -211,7 +283,7 @@ async function openMiddleCup(rig,state,choice,shot,audio) {
   const {slots,cover,trim,mark} = rig;
   const winner = slots[1], {cup,card} = winner;
   for (const rim of cup.children.slice(1)) rim.material = trim;
-  const close = shot(.26,1.62,1.82);
+  const close = shot(.26,1.80,1.82,1.405);
   const normal = shot(.365,2.09);
   let roll;
   try {
@@ -288,17 +360,18 @@ async function announceFinalCups(keys) {
   const previous = show2State.canPauseNow;
   const rig = audienceBooth(list);
   const {slots,moves,cover,group,gap,x} = rig;
-  const state = {mix:0,aim:0,sweep:0,lift:0,slide:0,present:0};
+  const state = {mix:0,aim:0,sweep:0,lift:0,slide:0,present:0,talk:0};
   const release = audienceDealer(state);
   show2State.canPauseNow = true;
-  const shot = (height,span,width=2.91) => {
+  const shot = (height,span,width=2.91,aimY=1.50) => {
     const distance = Math.max(span,width/V.camera.aspect)/(2*Math.tan(V.camera.fov*Math.PI/360));
-    return camPoseLook(v3(0,1.50+distance*Math.sin(height),PODIUM_Z+distance*Math.cos(height)),v3(0,1.50,PODIUM_Z));
+    return camPoseLook(v3(0,aimY+distance*Math.sin(height),PODIUM_Z+distance*Math.cos(height)),v3(0,aimY,PODIUM_Z));
   };
   try {
     stopMcReaction();
     focusAnnouncement(keys);
     const audio = cupRevealAudio();
+    const call = rig.front ? prepareCupCall() : null;
     slots.forEach(e=>{ cover(e,0); e.card.visible = false; });
     await Promise.all([camGo(shot(.24,2.05),950),tween(850,t=>state.mix=t)]);
     await presentCupNames(rig,state);
@@ -307,6 +380,7 @@ async function announceFinalCups(keys) {
       state.sweep = Math.sin(t*Math.PI);
       slots.forEach(e=>cover(e,t));
     });
+    await callCupPosition(rig,state,await call);
     await camGo(shot(.365,2.09),450);
     for (const [j,i] of moves.entries()) {
       const a = slots[i].token, b = slots[i+1].token;
@@ -328,7 +402,6 @@ async function announceFinalCups(keys) {
     state.slide = 0;
     const lastAim = state.aim;
     await tween(140,t=>state.aim=lerp(lastAim,x(1),t));
-    rig.mark.visible = true;
     const choice = await audienceGuess(slots);
     await openMiddleCup(rig,state,choice,shot,audio);
     show2SetPhase("reveal","NOW REVEALING",list.map(x=>x.s.name));
@@ -337,6 +410,7 @@ async function announceFinalCups(keys) {
     cards.forEach(card=>V.scene.attach(card));
     const starts = cards.map(card=>card.position.clone());
     const ends = list.map(({key})=>V.seat[key].pivot.position.clone());
+    rig.plaque.visible = false;
     const finalAim = state.aim;
     await Promise.all([camHome(1450),tween(1450,t=>{
       state.mix = 1-t;
