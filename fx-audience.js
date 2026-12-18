@@ -236,7 +236,19 @@ function audienceDealer(state) {
     actor.scale.copy(scale).multiplyScalar(1+.17*mix);
     actor.position.set(lerp(start.x,aim*.54,mix),start.y,lerp(start.z,PODIUM_Z-.72-.33*state.dealing,mix));
     head.rotation.x = (.10+.19*sweep-.15*state.present-.13*talk+.035*voice)*mix;
-    head.rotation.y = .36*aim;
+    const {look,listen,surprise} = state;
+    head.rotation.y = .36*aim + .39*look - .24*listen;
+    head.rotation.x += .16*Math.abs(look) - .14*listen - .19*surprise;
+    head.rotation.z += .21*listen - .085*look;
+    body.rotation.z += .105*listen;
+    for (const {eye,pupil,brow,side} of h.eyes) {
+      pupil.position.x += .022*look;
+      pupil.position.y -= .016*Math.abs(look);
+      eye.scale.y *= 1-.22*Math.abs(look)+.21*surprise;
+      brow.position.y += .035*surprise+.032*listen*(side>0 ? 1 : .25)-.016*Math.abs(look);
+      brow.rotation.z += side*(.21*listen-.23*Math.abs(look));
+    }
+    if (surprise) h.mouth.morphTargetInfluences[3] = .88*surprise;
     body.rotation.x = (.055+.065*sweep)*mix*(1-.65*state.dealing);
     body.position.x = .08*aim;
     mic.visible = mix < .35 || talk > .08;
@@ -257,6 +269,11 @@ function audienceDealer(state) {
       placeMcArm(h,arms[0],lerp(hand.x,-.165,talk),lerp(hand.y,1.42,talk),lerp(hand.z,.37,talk));
       placeMcArm(h,arms[1],.36-.22*talk,1.22+.055*talk,.24+.235*talk);
       poseMcHands(h,talk,talk,0);
+    }
+    if (listen) {
+      const hand = arms[1].palm.position;
+      placeMcArm(h,arms[1],lerp(hand.x,.33,listen),lerp(hand.y,1.65,listen),lerp(hand.z,.12,listen));
+      orientMcHand(h,arms[1].palm,h.axis.set(-.25,.2,1).normalize(),.25);
     }
     arms[1].open.visible = true;
     arms[1].fist.visible = false;
@@ -291,7 +308,7 @@ async function callCupPosition(rig,state,buffer) {
 }
 
 // 予告・座席コール・問いかけの字幕とマイク、口の動きを同じ音源に合わせる。
-async function speakAtCups(state,label,buffer,minimumMs) {
+async function speakAtCups(state,label,buffer,minimumMs,waitForReply=false) {
   let audio;
   try {
     if (buffer && SND.ctx?.state === "running") await tween(260,t=>state.talk=t);
@@ -311,11 +328,19 @@ async function speakAtCups(state,label,buffer,minimumMs) {
     },ease.linear);
     if (state.talk) await tween(250,t=>state.talk=1-t);
     if (ms < minimumMs) await sleep(minimumMs-ms);
+    if (waitForReply) {
+      if (audio) bgmDuck(false);
+      // 問いを残して耳に手を添え、客席の声を待つ。
+      await tween(3000,t=>{
+        state.listen = smoothGroove(t/.21)*smoothGroove((1-t)/.22);
+        state.aim = .26*state.listen*Math.sin(2*Math.PI*t);
+      },ease.linear);
+    }
   } finally {
     label.remove();
     state.meter?.disconnect();
     state.meter = null;
-    state.talk = state.aim = state.sweep = 0;
+    state.listen = state.talk = state.aim = state.sweep = 0;
     if (audio) { audio.stop(.04); bgmDuck(false); }
   }
 }
@@ -339,7 +364,7 @@ async function cupPrompt(rig,state,remember) {
   }
   panel.append(row);
   const voice = await (remember ? rig.reminder : rig.question);
-  await speakAtCups(state,panel,voice,remember ? 3500 : 3700);
+  await speakAtCups(state,panel,voice,remember ? 3500 : 3700, !remember);
 }
 
 // 伏せた名札を胸元でめくり、読める間を置いてから対応するカップの前へ置く。
@@ -370,7 +395,7 @@ async function presentCupNames(rig,state) {
   await cupPrompt(rig,state,true);
 }
 
-const CUP_ROLL_MS = 2280;
+const CUP_ROLL_MS = 3200;
 let cupAudio;
 function cupRevealAudio() {
   const ctx = SND.ctx;
@@ -499,7 +524,7 @@ async function openMiddleCup(rig,state,shot,audio) {
     },ease.linear)]);
     roll?.stop(.035);
     roll = null;
-    await sleep(460);
+    await sleep(960);
     await tween(230,t=>{
       state.lift = .48+.52*t;
       cup.position.set(0,.04+.32*t,-.19*t);
@@ -507,6 +532,8 @@ async function openMiddleCup(rig,state,shot,audio) {
     },ease.out);
     mark.visible = false;
     card.visible = true;
+    // 正解が見えた瞬間に曲を切り替え、着席後も同じ曲を続ける。
+    void bgm("finale",BGM_VOLUME.finale,null,.09);
     show2SetPhase("reveal","NOW REVEALING",[winner.entry.s.name]);
     card.children[1].material.color.setHex(0xffc54a).multiplyScalar(1.32);
     sfx("chime",{vol:.65});
@@ -514,6 +541,7 @@ async function openMiddleCup(rig,state,shot,audio) {
     const answer = caption(winner.entry.s.name,1500,"audience-answer");
     await Promise.all([answer,tween(1550,t=>{
       const ms = t*1550;
+      state.surprise = smoothGroove(ms/170)*smoothGroove((1250-ms)/610);
       const rise = ease.out(clamp01(ms/430));
       const settle = smoothGroove((ms-310)/430);
       const scale = .313+.31*rise-.055*settle;
@@ -540,7 +568,7 @@ async function announceFinalCups(keys) {
   await document.fonts.load('900 115px "Cup Noto"', "最前列中央のカップ").catch(()=>{});
   const rig = audienceBooth(list);
   const {slots,cover,x} = rig;
-  const state = {mix:0,aim:0,sweep:0,lift:0,slide:0,present:0,talk:0,dealing:0};
+  const state = {mix:0,aim:0,sweep:0,lift:0,slide:0,present:0,talk:0,dealing:0,look:0,listen:0,surprise:0};
   const release = audienceDealer(state);
   show2State.canPauseNow = true;
   const shot = (height,span,width=2.91,aimY=1.50) => {
@@ -550,6 +578,7 @@ async function announceFinalCups(keys) {
   try {
     stopMcReaction();
     focusAnnouncement(keys);
+    if (SND.music) void loadBgm("finale").catch(()=>{});
     const audio = cupRevealAudio();
     rig.reminder = prepareCupVoice("media/mc/cup-remember.wav");
     rig.question = prepareCupVoice(rig.front ? "media/mc/cup-question.wav" : "media/mc/cup-question-alt.wav");
@@ -568,7 +597,13 @@ async function announceFinalCups(keys) {
     await shuffleCups(rig,state);
     state.slide = 0;
     const lastAim = state.aim;
-    await tween(140,t=>state.aim=lerp(lastAim,x(1),t));
+    // 全部のカップが止まってから、どの位置も同じように見渡す。
+    await Promise.all([camGo(shot(.27,2.55,3.1,1.93),1450),tween(2500,t=>{
+      state.dealing = 1-smoothGroove(t/.54);
+      state.look = -smoothGroove(t/.25)+2*smoothGroove((t-.34)/.30)-smoothGroove((t-.75)/.25);
+      state.aim = lastAim*(1-smoothGroove(t/.23))+.24*state.look;
+      state.lift = .62*Math.sin(t*Math.PI);
+    },ease.linear)]);
     await cupPrompt(rig,state,false);
     await openMiddleCup(rig,state,shot,audio);
     await settleSideCups(rig,state,shot);

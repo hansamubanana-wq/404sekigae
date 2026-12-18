@@ -219,7 +219,7 @@ function bgmPrepare() {
   return SND.music && Promise.allSettled(Object.keys(BGM_FILES).map(loadBgm));
 }
 
-async function bgm(name, level = BGM_VOLUME[name], cue = null) {
+async function bgm(name, level = BGM_VOLUME[name], cue = null, fade = BGM_FADE) {
   if (!SND.music || !Object.hasOwn(BGM_FILES, name)) return;
   if (BGM.request?.name === name) {
     if (BGM.request.level !== level) {
@@ -259,10 +259,10 @@ async function bgm(name, level = BGM_VOLUME[name], cue = null) {
       track.introPeak = start + MC_BGM_ATTACK;
       Object.assign(track, { from: MC_BGM_PEAK, to: request.level, started: track.introPeak, duration: MC_BGM_SETTLE - MC_BGM_ATTACK });
     } else {
-      rampBgm(track, request.level, BGM_FADE);
+      rampBgm(track, request.level, fade);
     }
     src.start(start);
-    fadeOutBgm(BGM.playing, BGM_FADE);
+    fadeOutBgm(BGM.playing, fade);
     BGM.playing = track;
     return track;
   } catch {
