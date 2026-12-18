@@ -171,12 +171,35 @@ function audienceBooth(list) {
     }
     foil.instanceMatrix.needsUpdate = true;
   }
+  // 名札の後ろから放射状に伸びる金の光。1回だけ広がって消える。
+  const rays = new THREE.InstancedMesh(keep(new THREE.PlaneGeometry(1,1)),
+    keep(new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending})),48);
+  rays.visible = rays.frustumCulled = false;
+  group.add(rays);
+  for (let i=0;i<rays.count;i++) rays.setColorAt(i,hdr(i%3 ? 0xffbc45 : 0xfff1bc,1.25));
+  function radiate(t) {
+    rays.visible = t>0 && t<1;
+    rays.material.opacity = .86*(1-smoothGroove(t));
+    for (let i=0;i<rays.count;i++) {
+      const angle = i*2*Math.PI/rays.count + t*.08;
+      const speed = .69+.31*Math.cos(i*2.4);
+      const radius = .13 + speed*ease.out(t);
+      const length = .025 + speed*.57*Math.sin(Math.PI*t);
+      chip.position.set(Math.cos(angle)*radius,.34+Math.sin(angle)*radius,.31);
+      chip.rotation.set(0,0,angle);
+      chip.scale.set(length,i%3 ? .009 : .016,1);
+      chip.updateMatrix();
+      rays.setMatrixAt(i,chip.matrix);
+    }
+    rays.instanceMatrix.needsUpdate = true;
+  }
   function spotlight(t) {
     trim.color.copy(edge.color).lerp(gold.color,t);
     keyLight.intensity = .68*t;
     light.intensity = 1.15-.86*t;
   }
-  return {group,slots,mark,plaque,front,moves,writeLabel,cover,x,gap,trim,spotlight,shower,dispose() {
+  return {group,slots,mark,plaque,front,moves,writeLabel,cover,x,gap,trim,spotlight,shower,radiate,dispose() {
+    rays.dispose();
     foil.dispose();
     slots.forEach(({card}) => dropCard(card));
     group.removeFromParent();
@@ -343,12 +366,90 @@ function cupRevealAudio() {
   return cupAudio;
 }
 
+// 先に両端を確定する。中央の名前は最後の発表まで伏せておく。
+async function settleSideCups(rig,state,shot) {
+  const sides = [rig.slots[0],rig.slots[2]];
+  for (const side of sides) {
+    const from = state.aim;
+    const aim = side.token.position.x;
+    sfx("flip",{vol:.48,pan:aim});
+    await tween(480,t=>{
+      state.aim = lerp(from,aim*.65,t);
+      state.sweep = state.lift = Math.sin(t*Math.PI);
+      rig.cover(side,1-t);
+    });
+    await tween(270,t=>{
+      side.cup.scale.setScalar(1-t);
+      side.card.scale.setScalar(lerp(.313,.38,t));
+      side.card.position.y = lerp(.161,.21,t);
+    },ease.out);
+    side.cup.visible = false;
+    await sleep(380);
+  }
+  show2SetPhase("reveal","NOW REVEALING",sides.map(o=>o.entry.s.name));
+  await sleep(470);
+  const flights = sides.map(({card,entry})=>{
+    V.scene.attach(card);
+    return {card,from:card.position.clone(),to:V.seat[entry.key].pivot.position.clone()};
+  });
+  const fromAim = state.aim;
+  sfx("whoosh",{vol:.64});
+  await Promise.all([camHome(1730),tween(1730,t=>{
+    state.aim = fromAim*(1-t);
+    flights.forEach(({card,from,to},i)=>{
+      const u = smoothGroove((t-.15-i*.055)/.79);
+      const arc = Math.sin(Math.PI*u);
+      card.position.lerpVectors(from,to,u);
+      card.position.y += arc*1.55;
+      card.position.x += (i ? 1 : -1)*arc*.68;
+      card.quaternion.identity().slerp(V.homeQuat,u);
+      card.scale.setScalar(lerp(.38,1,u)+arc*.34);
+    });
+  },ease.linear)]);
+  await Promise.all(sides.map(({card,entry})=>landCard(card,entry.s,entry.key)));
+  pairCount += 2;
+  focusAnnouncement([rig.slots[1].entry.key]);
+  await sleep(820);
+  await camGo(shot(.31,2.12),1150);
+}
+
+// 最後の名札だけを追い、着地した席から会場全体に波を広げる。
+async function landMiddleCup(rig,state) {
+  const {card,entry:{s,key}} = rig.slots[1];
+  V.scene.attach(card);
+  const start = card.position.clone(), end = V.seat[key].pivot.position.clone();
+  const rotation = card.quaternion.clone();
+  const eye = CAM.pos.clone(), view = CAM.quat.clone();
+  const distance = Math.max(5.5,4.2/V.camera.aspect);
+  const finish = camPoseLook(end.clone().add(v3(0,distance*.60,distance*.8)),end);
+  rig.plaque.visible = false;
+  sfx("whoosh",{rate:.8,vol:.75});
+  await tween(1440,t=>{
+    const u = smoothGroove(t);
+    const arc = Math.sin(Math.PI*u);
+    rig.group.scale.y = Math.max(.001,1-u);
+    state.mix = state.present = state.lift = state.sweep = 1-u;
+    card.position.lerpVectors(start,end,u);
+    card.position.y += 1.05*arc;
+    card.quaternion.slerpQuaternions(rotation,V.homeQuat,u);
+    card.scale.setScalar(lerp(.568,1,u)+.26*arc);
+    CAM.pos.lerpVectors(eye,finish.pos,u);
+    CAM.pos.y += 1.05*arc;
+    CAM.quat.slerpQuaternions(view,finish.quat,u);
+  },ease.linear);
+  await landCard(card,s,key);
+  pairCount++;
+  if (!V.frontImpactRings) V.frontImpactRings = buildFrontImpactRings();
+  boostGroove(2100,.52);
+  // フィナーレの曲は通常進行の showFinale に引き継ぐ。
+  await frontRowLandingImpact(key,false);
+}
+
 async function openMiddleCup(rig,state,choice,shot,audio) {
-  const {slots,cover,trim,mark} = rig;
+  const {slots,trim,mark} = rig;
   const winner = slots[1], {cup,card} = winner;
   for (const rim of cup.children.slice(1)) rim.material = trim;
   const close = shot(.26,1.80,1.82,1.405);
-  const normal = shot(.365,2.09);
   let roll;
   try {
     bgmDuck(true);
@@ -370,6 +471,8 @@ async function openMiddleCup(rig,state,choice,shot,audio) {
     },ease.out);
     mark.visible = false;
     card.visible = true;
+    show2SetPhase("reveal","NOW REVEALING",[winner.entry.s.name]);
+    boostGroove(2600,.50);
     card.children[1].material.color.setHex(0xffc54a).multiplyScalar(1.32);
     if (audio) {
       playSfxBuffer(audio.impact,{vol:.92});
@@ -392,27 +495,9 @@ async function openMiddleCup(rig,state,choice,shot,audio) {
       cup.position.z = -.19-.04*settle;
       cup.rotation.z = -.16*(1-settle);
       state.present = rise;
+      rig.radiate(clamp01(ms/1100));
       rig.shower(t);
     },ease.linear)]);
-    await Promise.all([camGo(normal,540),tween(540,t=>{
-      state.present = state.lift = state.sweep = 1-t;
-      rig.spotlight(1-t);
-      card.position.set(0,lerp(.349,.161,t),lerp(.50,.32,t));
-      card.rotation.x = -.19*(1-t);
-      card.scale.setScalar(lerp(.568,.313,t));
-    })]);
-    for (const i of [0,2]) {
-      const entry = slots[i];
-      const from = state.aim;
-      sfx("flip",{vol:.45,pan:rig.x(i)});
-      await tween(430,t=>{
-        state.aim = lerp(from,rig.x(i)*.65,t);
-        state.sweep = state.lift = Math.sin(t*Math.PI);
-        cover(entry,1-t);
-      });
-      await sleep(180);
-    }
-    await sleep(660);
   } finally {
     roll?.stop(.04);
     bgmDuck(false);
@@ -425,7 +510,7 @@ async function announceFinalCups(keys) {
   // Canvas はフォントの到着後も自動で再描画されないため、描く前に待つ。
   await document.fonts.load('900 115px "Cup Noto"', "最前列中央のカップ").catch(()=>{});
   const rig = audienceBooth(list);
-  const {slots,cover,group,x} = rig;
+  const {slots,cover,x} = rig;
   const state = {mix:0,aim:0,sweep:0,lift:0,slide:0,present:0,talk:0,dealing:0};
   const release = audienceDealer(state);
   show2State.canPauseNow = true;
@@ -454,31 +539,10 @@ async function announceFinalCups(keys) {
     const lastAim = state.aim;
     await tween(140,t=>state.aim=lerp(lastAim,x(1),t));
     const choice = await audienceGuess(slots);
+    await settleSideCups(rig,state,shot);
     await openMiddleCup(rig,state,choice,shot,audio);
-    show2SetPhase("reveal","NOW REVEALING",list.map(x=>x.s.name));
-    // 同じカードを教卓から直接飛ばす。カメラが戻る間も座標はワールド空間で保持。
-    const cards = slots.map(e=>e.card);
-    cards.forEach(card=>V.scene.attach(card));
-    const starts = cards.map(card=>card.position.clone());
-    const ends = list.map(({key})=>V.seat[key].pivot.position.clone());
-    rig.plaque.visible = false;
-    const finalAim = state.aim;
-    await Promise.all([camHome(1450),tween(1450,t=>{
-      state.mix = 1-t;
-      state.aim = finalAim*(1-t);
-      group.scale.y = Math.max(.001,1-t);
-      cards.forEach((card,i)=>{
-        const u = smoothGroove((t-i*.042)/.86);
-        card.position.lerpVectors(starts[i],ends[i],u);
-        card.position.y += Math.sin(u*Math.PI)*1.65;
-        card.quaternion.identity().slerp(V.homeQuat,u);
-        card.scale.setScalar(lerp(.313,1,u));
-      });
-    },ease.linear)]);
-    await Promise.all(list.map(({s,key},i)=>landCard(cards[i],s,key)));
-    pairCount += list.length;
+    await landMiddleCup(rig,state);
     show2React();
-    await sleep(480);
   } finally {
     release();
     rig.dispose();
