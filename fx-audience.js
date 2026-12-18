@@ -74,7 +74,7 @@ function audienceBooth(list) {
   surface.position.y = -.024;
   group.add(surface);
   // 側面に沿わせた絵と、俯瞰で見える天面の絵は同じテクスチャを使う。
-  const print = keep(new THREE.TextureLoader().load("media/mc/futaba-cup.png"));
+  const print = V.cupPrint || keep(new THREE.TextureLoader().load("media/mc/futaba-cup.png"));
   print.colorSpace = THREE.SRGBColorSpace;
   const decal = keep(new THREE.MeshBasicMaterial({map:print,transparent:true,depthWrite:false,toneMapped:false}));
   const curved = keep(new THREE.CylinderGeometry(.235,.306,.296,24,1,true,-.575,1.15));
@@ -109,7 +109,7 @@ function audienceBooth(list) {
       line.position.y = y;
       cup.add(line);
     }
-    return {entry,token,card,cup};
+    return {entry,token,card,cup,destination:i};
   });
   // カップの親ではなく、教卓の前縁に固定。上向きの印は常に中央の位置を指す。
   const front = list[1].key === FRONT_ROW.key;
@@ -128,11 +128,17 @@ function audienceBooth(list) {
   pen.textAlign = "center";
   pen.textBaseline = "middle";
   pen.fillText(front ? "最前列中央" : "中央のカップ",384,110,712);
+  // 背景と文字は一度だけ転送。文字の左端を固定して表示範囲だけを伸ばす。
+  const textMap = keep(canvasTex(lettering));
+  const letters = new THREE.Mesh(keep(new THREE.PlaneGeometry(.81,.196)),
+    keep(new THREE.MeshBasicMaterial({map:textMap,transparent:true,depthWrite:false,toneMapped:false})));
   const plaque = new THREE.Mesh(keep(new THREE.PlaneGeometry(.81,.196)),
     keep(new THREE.MeshBasicMaterial({map:keep(canvasTex(sign)),transparent:true,toneMapped:false})));
   plaque.position.set(0,-.057,.649);
   plaque.rotation.x = -.24;
   plaque.visible = false;
+  letters.position.z = .001;
+  plaque.add(letters);
   group.add(plaque);
   const mark = new THREE.Mesh(keep(new THREE.BoxGeometry(gap*.87,.025,.045)),gold);
   mark.position.set(x(1),.003,.365);
@@ -140,9 +146,9 @@ function audienceBooth(list) {
   group.add(mark);
   function writeLabel(t) {
     plaque.visible = mark.visible = true;
-    const right = Math.ceil(sign.width*t);
-    if (right>0) ink.drawImage(lettering,0,0,right,sign.height,0,0,right,sign.height);
-    plaque.material.map.needsUpdate = true;
+    letters.visible = t>0;
+    letters.position.x = .405*(t-1);
+    letters.scale.x = textMap.repeat.x = t;
   }
   const moves = CUP_MOVES;
   for (const move of [...moves].reverse()) {
@@ -334,13 +340,7 @@ async function speakAtCups(state,label,buffer,minimumMs,waitForReply=false,befor
       state.aim = .18*Math.sin(Math.PI*t);
       state.sweep = .6*Math.sin(Math.PI*t);
     },ease.linear);
-    if (beforeLift) {
-      // マイクを下ろす動作も発表前の間に含める。
-      await tween(960,t=>{
-        if (audio) state.talk = 1-smoothGroove(t*960/250);
-        state.sweep = smoothGroove(t);
-      },ease.linear);
-    } else if (state.talk) await tween(250,t=>state.talk=1-t);
+    if (state.talk) await tween(250,t=>state.talk=1-t);
     if (audio && !beforeLift && !waitForReply && ms < minimumMs) bgmDuck(false);
     if (ms < minimumMs) await sleep(minimumMs-ms);
     if (waitForReply) {
@@ -412,9 +412,9 @@ async function presentCupNames(rig,state) {
 
 const CUP_ROLL_MS = 3200;
 let cupAudio;
-function cupRevealAudio() {
+function cupRevealAudio(preparing=false) {
   const ctx = SND.ctx;
-  if (!ctx || ctx.state !== "running") return null;
+  if (!ctx || (!preparing && ctx.state !== "running")) return null;
   if (cupAudio?.ctx !== ctx) {
     cupAudio = {ctx,roll:vaultDrumRoll(ctx,CUP_ROLL_MS/1000),impact:vaultCardImpact(ctx),crash:vaultCymbal(ctx)};
   }
@@ -530,7 +530,11 @@ async function openMiddleCup(rig,state,shot,audio) {
   let roll,voice;
   try {
     bgmDuck(true);
-    if (audio) roll = playSfxBuffer(audio.roll,{vol:1.05,rate:TIME_SCALE});
+    // 机の札と字幕が重ならないよう、司会の台詞中だけ少し引く。
+    const lead = await rig.lead;
+    await Promise.all([camGo(shot(.27,2.82,3.1,1.88),250),callCupPosition(rig,state,lead,true)]);
+    const rollStart = audio?.ctx.currentTime;
+    if (audio) roll = playSfxBuffer(audio.roll,{vol:1.05,rate:TIME_SCALE,at:rollStart});
     await Promise.all([camGo(close,CUP_ROLL_MS),tween(CUP_ROLL_MS,t=>{
       rig.spotlight(t);
       state.sweep = smoothGroove(t/.75);
@@ -538,14 +542,11 @@ async function openMiddleCup(rig,state,shot,audio) {
       // 一瞬だけ縁を浮かせて止める。答えはまだ隠す。
       cup.position.y = .04*smoothGroove((t-.68)/.32);
     },ease.linear)]);
-    roll?.stop(.035);
+    // 最後の打音まで流し切り、カップに手を添えたまま静止する。
     roll = null;
-    await callCupPosition(rig,state,await rig.lead,true);
-    await tween(230,t=>{
-      state.lift = .48+.52*t;
-      cup.position.set(0,.04+.32*t,-.19*t);
-      cup.rotation.z = -.16*t;
-    },ease.out);
+    // 描画フレームの端数を静止時間に足さず、音声の終端を基準にする。
+    const elapsed = audio ? (audio.ctx.currentTime-rollStart)*1000*TIME_SCALE : CUP_ROLL_MS;
+    await sleep(Math.max(0,CUP_ROLL_MS+1500-elapsed));
     mark.visible = false;
     card.visible = true;
     // 正解が見えた瞬間に曲を切り替え、着席後も同じ曲を続ける。
@@ -555,7 +556,7 @@ async function openMiddleCup(rig,state,shot,audio) {
     if (audio) {
       if (him) voice = playCupVoice(state,him);
       playSfxBuffer(audio.impact,{vol:.65,rate:TIME_SCALE});
-      playSfxBuffer(audio.crash,{vol:.48,delay:.14/TIME_SCALE,rate:TIME_SCALE});
+      playSfxBuffer(audio.crash,{vol:.48,rate:TIME_SCALE});
     }
     bgmDuck(!!voice,.24);
     const answer = caption((voice ? "…彼だ！　" : "")+winner.entry.s.name,1500,"audience-answer");
@@ -576,9 +577,10 @@ async function openMiddleCup(rig,state,shot,audio) {
       card.position.set(0,.04+.284*rise+.025*settle,.37+.13*rise);
       card.rotation.x = lerp(-1.42,-.19,rise);
       card.scale.setScalar(scale);
-      cup.position.y = .36*(1-settle);
-      cup.position.z = -.19-.04*settle;
-      cup.rotation.z = -.16*(1-settle);
+      const lift = ease.out(clamp01(ms/230));
+      state.lift = .48+.52*lift;
+      cup.position.set(0,(.04+.32*lift)*(1-settle),-.19*lift-.04*settle);
+      cup.rotation.z = -.16*lift*(1-settle);
       state.present = rise;
       cup.scale.setScalar(1-settle);
       cup.visible = settle<1;
@@ -593,12 +595,67 @@ async function openMiddleCup(rig,state,shot,audio) {
   }
 }
 
+// 起動時に音声の展開、GPU転送、教卓の追加照明を含む描画を済ませる。
+async function warmUpCups() {
+  cupRevealAudio(true);
+  const voices = ["mc/cup-remember","mc/cup-question","mc/cup-question-alt",
+    "mc/cup-reveal","vault/voice/mc5","vault/voice/mc7"];
+  await Promise.allSettled([
+    ...voices.map(name=>prepareCupVoice("media/"+name+".wav")),
+    document.fonts.load('900 115px "Cup Noto"', "最前列中央のカップ"),
+    new THREE.TextureLoader().loadAsync("media/mc/futaba-cup.png").then(tex=>{
+      tex.colorSpace = THREE.SRGBColorSpace;
+      V.renderer.initTexture(tex);
+      V.cupPrint = tex;
+    }),
+  ]);
+  const keys = [REAR_EDGE_SEATS[0],FRONT_ROW.key,REAR_EDGE_SEATS[1]];
+  const rig = audienceBooth(keys.map((key,i)=>({key,s:studentsOriginal[i]})));
+  const actor = mcHost?.actor, hand = mcHost?.arms?.[1]?.open;
+  const actorVisible = actor?.visible, handVisible = hand?.visible;
+  try {
+    if (actor) actor.visible = true;
+    if (hand) hand.visible = true;
+    // 準備中に実名を見せず、カードの表面もGPUへ転送する。
+    rig.slots.forEach(slot=>slot.card.rotation.y=Math.PI);
+    rig.writeLabel(1);
+    rig.shower(.35);
+    rig.radiate(.45);
+    await V.renderer.compileAsync(V.scene,V.camera);
+    V.composer.render();
+    rig.writeLabel(0);
+    rig.plaque.visible = rig.mark.visible = false;
+    rig.shower(1);
+    rig.radiate(1);
+    rig.group.removeFromParent();
+    V.preparedCups = rig;
+  } finally {
+    if (actor) actor.visible = actorVisible;
+    if (hand) hand.visible = handVisible;
+    rig.slots.forEach(slot=>slot.card.rotation.y=0);
+    if (V.preparedCups!==rig) rig.dispose();
+  }
+}
+
+function takeCupBooth(list) {
+  const rig = V.preparedCups;
+  if (!rig || list[1].key!==FRONT_ROW.key) return audienceBooth(list);
+  V.preparedCups = null;
+  // 逆算済みの開始位置を維持し、終了時の位置に合わせて名前だけ差し替える。
+  for (const slot of rig.slots) {
+    slot.entry = list[slot.destination];
+    slot.card.userData.setFace(slot.entry.s);
+  }
+  V.scene.add(rig.group);
+  return rig;
+}
+
 async function announceFinalCups(keys) {
   const list = keys.map(key => ({key,s:seats[key]}));
   const previous = show2State.canPauseNow;
   // Canvas はフォントの到着後も自動で再描画されないため、描く前に待つ。
   await document.fonts.load('900 115px "Cup Noto"', "最前列中央のカップ").catch(()=>{});
-  const rig = audienceBooth(list);
+  const rig = takeCupBooth(list);
   const {slots,cover,x} = rig;
   const state = {mix:0,aim:0,sweep:0,lift:0,slide:0,present:0,talk:0,dealing:0,look:0,listen:0,surprise:0};
   const release = audienceDealer(state);
@@ -663,6 +720,7 @@ async function previewFinalCups() {
     await initWorld(async()=>{});
     await soundInit();
     await prepareMcIntro();
+    await Promise.allSettled([warmUpCups(),loadBgm("tension"),loadBgm("finale")]);
     V.renderer.setAnimationLoop(frame);
     document.body.classList.add("ready");
     const names = ["青山 そら","星野 りく","水野 あお"];

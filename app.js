@@ -763,6 +763,7 @@ addEventListener("DOMContentLoaded", () => {
       if (mcHost) {
         try { await warmUpMc(mcHost); } catch (error) { console.warn("司会者の描画を準備できませんでした", error); }
       }
+      await warmUpCups().catch(error=>console.warn("カップの準備",error));
       await stage(4, "BGMと効果音を準備");
       await Promise.allSettled([soundReady, musicReady]);
       await stage(5, "座席を表示");

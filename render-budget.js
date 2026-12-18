@@ -2,6 +2,7 @@
 // Resolution governor: protect 60Hz while retaining a CSS-pixel readability floor.
 const RenderBudget=(()=>{
  const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+ function ipad(ua,platform,touch){return /iPad/i.test(ua)||platform==="MacIntel"&&touch>1;}
  function tablet(ua,platform,touch){return /iPad|iPhone|iPod|Android/i.test(ua)||platform==="MacIntel"&&touch>1;}
  function ratio(w,h,dpr,mobile,low,level){
   const cap=mobile?[6000000,4500000,3200000,2300000]:[4200000,3200000,2400000,1700000];
@@ -24,6 +25,6 @@ const RenderBudget=(()=>{
   if(next===s.level)return false;
   s.level=next;s.lastChange=now;s.slow=s.steady=0;return true;
  }
- return {tablet,ratio,state,sample};
+ return {ipad,tablet,ratio,state,sample};
 })();
 if(typeof module!=="undefined")module.exports=RenderBudget;

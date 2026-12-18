@@ -29,6 +29,7 @@ const renderOptions = new URLSearchParams(location.search);
 const QUALITY = renderOptions.get("q") === "low" ? "low" : "high";
 const TARGET_FPS = renderOptions.get("fps") === "30" ? 30 : 60;
 const MOBILE_GPU=RenderBudget.tablet(navigator.userAgent,navigator.platform,navigator.maxTouchPoints);
+const IPAD_NATIVE = QUALITY==="high" && RenderBudget.ipad(navigator.userAgent,navigator.platform,navigator.maxTouchPoints);
 const renderBudget=RenderBudget.state();
 
 function displayPixelRatio(w, h) {
@@ -1210,10 +1211,13 @@ function buildSparks() {
 // at: ステージ座標。color: THREE.Color (明るさ 1 以上で光る)
 function burst(at, color, n = 120, speed = 3, o = {}) {
   if (MOBILE_GPU || V.reducedEffects) n = Math.ceil(n * (renderBudget.level>=2?.64:.82));
+  // 新しい一連の発光は先頭から使い、未使用の末尾をGPUに送らない。
+  if (!V.sparks.active) V.sparks.next = V.sparks.used = 0;
   V.sparks.active = true;
   const S = V.sparks, pos = S.geo.attributes.position.array, col = S.geo.attributes.aColor.array;
   S.pts.visible = true;
   const colorAttr = S.geo.attributes.aColor;
+  S.used = Math.max(S.used,Math.min(S.N,S.next+n));
   const first = Math.min(n, S.N - S.next);
   colorAttr.addUpdateRange(S.next * 3, first * 3);
   if (first < n) colorAttr.addUpdateRange(0, (n - first) * 3);
@@ -1239,10 +1243,10 @@ function updateSparks(dt) {
   if (!S.active) return;   // 火花が1つも出ていないときは何もしない
   const pos = S.geo.attributes.position.array, al = S.geo.attributes.aAlpha.array, sz = S.geo.attributes.aSize.array;
   const drag = Math.pow(.25, dt);
-  let alive = 0;
-  for (let i = 0; i < S.N; i++) {
+  let end = 0;
+  for (let i = 0; i < S.used; i++) {
     if (S.life[i] <= 0) { al[i] = 0; continue; }
-    alive++;
+    end = i+1;
     S.life[i] -= dt;
     S.vel[i * 3] *= drag; S.vel[i * 3 + 1] = S.vel[i * 3 + 1] * drag - S.grav[i] * dt; S.vel[i * 3 + 2] *= drag;
     pos[i * 3] += S.vel[i * 3] * dt; pos[i * 3 + 1] += S.vel[i * 3 + 1] * dt; pos[i * 3 + 2] += S.vel[i * 3 + 2] * dt;
@@ -1250,10 +1254,14 @@ function updateSparks(dt) {
     al[i] = t * (.7 + .3 * Math.sin(S.life[i] * 40 + i));
     sz[i] = S.size[i] * (.4 + .6 * t);
   }
-  S.geo.attributes.position.needsUpdate = true;
-  S.geo.attributes.aAlpha.needsUpdate = true;
-  S.geo.attributes.aSize.needsUpdate = true;
-  if (!alive) S.pts.visible = S.active = false;
+  S.used = end;
+  S.geo.setDrawRange(0,end);
+  if (!end) { S.pts.visible = S.active = false; return; }
+  const {position,aAlpha,aSize} = S.geo.attributes;
+  position.addUpdateRange(0,end*3);
+  aAlpha.addUpdateRange(0,end);
+  aSize.addUpdateRange(0,end);
+  position.needsUpdate = aAlpha.needsUpdate = aSize.needsUpdate = true;
 }
 
 /* ---------------- 配置 (画面サイズに合わせる) ---------------- */
@@ -1379,7 +1387,7 @@ function setReducedEffects(reduced) {
 }
 
 function tuneEffects(gap,interval,now){
- if(document.hidden||V.renderHold)return;
+ if(IPAD_NATIVE||document.hidden||V.renderHold)return;
  if(!RenderBudget.sample(renderBudget,gap,interval,now))return;
  const ratio=displayPixelRatio(innerWidth,innerHeight);
  if(Math.abs(ratio-V.pixelRatio)>.049){

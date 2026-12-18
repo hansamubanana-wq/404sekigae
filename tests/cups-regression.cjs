@@ -33,3 +33,29 @@ for (const move of moves) {
 }
 assert.deepEqual(slots,target);
 console.log("Cups: verified 14 paths, final positions and minimum separation",minimum);
+
+// A delayed frame at the end of the roll must not extend the hold.
+async function checkRevealTiming() {
+  const ctx = {currentTime:0}, cues = [];
+  const env = vm.createContext({
+    ctx,cues,TIME_SCALE:1, BGM_VOLUME:{finale:1}, ease:{linear:t=>t,out:t=>t},
+    smoothGroove:t=>Math.min(1,Math.max(0,t)), clamp01:t=>Math.min(1,Math.max(0,t)),
+    lerp:(a,b,t)=>a+(b-a)*t, bgmDuck(){},bgm(){},show2SetPhase(){},caption(){},camGo(){},
+    tween(ms,fn){ctx.currentTime+=ms/1000+(ms===3200 ? .04 : 0);fn(1);},
+    sleep(ms){ctx.currentTime+=ms/1000;},
+    playSfxBuffer(id,o){cues.push([id,(o.at??ctx.currentTime)+(o.delay||0)]);return {stop(){}};}
+  });
+  const open = vm.runInContext(source+`
+    callCupPosition=async()=>{cues.push(["lead",0]);ctx.currentTime=5.06;};
+    playCupVoice=()=>playSfxBuffer("him",{});
+    openMiddleCup`,env);
+  const obj=()=>({position:{set(){}},rotation:{},scale:{setScalar(){}},children:[]});
+  const card=obj();
+  card.children[1]={material:{color:{setHex(){return {multiplyScalar(){}}}}}};
+  await open({slots:[null,{entry:{s:{name:"test"}},cup:obj(),card}],mark:{},him:true,spotlight(){}},
+    {},()=>({}),{ctx,roll:"roll",impact:"impact",crash:"crash"});
+  assert.deepEqual(cues.map(c=>c[0]),["lead","roll","him","impact","crash"]);
+  for(const [,at] of cues.slice(2)) assert.ok(Math.abs(at-cues[1][1]-3.2-1.5)<1e-6);
+  console.log("Cups: 1.5s after roll, synchronized voice, impact and cymbal PASS");
+}
+checkRevealTiming().catch(error=>{console.error(error);process.exitCode=1;});
