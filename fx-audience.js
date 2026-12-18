@@ -190,10 +190,10 @@ function audienceDealer(state) {
     poseMcWaiting(h,time,voice,0,false);
     const {mix,aim,sweep,lift} = state;
     actor.scale.copy(scale).multiplyScalar(1+.17*mix);
-    actor.position.set(lerp(start.x,aim*.54,mix),start.y,lerp(start.z,PODIUM_Z-.72,mix));
+    actor.position.set(lerp(start.x,aim*.54,mix),start.y,lerp(start.z,PODIUM_Z-.72-.33*state.dealing,mix));
     head.rotation.x = (.10+.19*sweep-.15*state.present-.13*talk+.035*voice)*mix;
     head.rotation.y = .36*aim;
-    body.rotation.x = (.055+.065*sweep)*mix;
+    body.rotation.x = (.055+.065*sweep)*mix*(1-.65*state.dealing);
     body.position.x = .08*aim;
     mic.visible = mix < .35 || talk > .08;
     if (mix < .01) return;
@@ -203,7 +203,7 @@ function audienceDealer(state) {
       const tx = side*(.36-.15*reach)+.28*aim+state.slide*reach;
       const grip = state.present;
       const wristX = lerp(tx,side*.31,grip);
-      const wristY = lerp(1.22+.12*lift+.055*reach,1.34,grip);
+      const wristY = lerp(1.22+.12*lift+.055*reach+.10*state.dealing,1.34,grip);
       placeMcArm(h,arm,lerp(side*.34,wristX,mix),lerp(.84,wristY,mix),
         lerp(.05,lerp(.24+.25*reach,.48,grip),mix));
       orientMcHand(h,arm.palm,h.axis.set(-side*.25,-.57,1).normalize(),side*1.1);
@@ -418,7 +418,7 @@ async function announceFinalCups(keys) {
   await document.fonts.load('900 115px "Cup Noto"', "最前列中央のカップ").catch(()=>{});
   const rig = audienceBooth(list);
   const {slots,cover,group,x} = rig;
-  const state = {mix:0,aim:0,sweep:0,lift:0,slide:0,present:0,talk:0};
+  const state = {mix:0,aim:0,sweep:0,lift:0,slide:0,present:0,talk:0,dealing:0};
   const release = audienceDealer(state);
   show2State.canPauseNow = true;
   const shot = (height,span,width=2.91,aimY=1.50) => {
@@ -440,7 +440,7 @@ async function announceFinalCups(keys) {
     });
     await callCupPosition(rig,state,await call);
     await tween(810,rig.writeLabel,ease.linear);
-    await camGo(shot(.765,1.92,2.92,1.42),600);
+    await Promise.all([camGo(shot(.765,1.92,2.92,1.42),600),tween(600,t=>state.dealing=t)]);
     await shuffleCups(rig,state);
     state.slide = 0;
     const lastAim = state.aim;
