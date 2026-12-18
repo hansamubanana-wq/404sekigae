@@ -1,7 +1,7 @@
 // オフラインでも開けるようにするキャッシュ
 // ・このサイトのファイル: ネットを優先 (更新がすぐ反映される)。つながらないときはキャッシュ
 // ・three.js やフォントなど外部のファイル: キャッシュを優先
-const CACHE = "sekigae-v135";
+const CACHE = "sekigae-v136";
 const VAULT_VIDEO = "media/vault/vault-reveal-v3.mp4?v=6";
 // 金庫演出は動画とパーティーの声をまとめて事前キャッシュする。
 const CORE = [
@@ -24,7 +24,7 @@ const CORE = [
   "vendor/three/examples/jsm/utils/BufferGeometryUtils.js",
   "director.html", "director.css", "director-core.js", "director.js", "director-main-plan.js", "director-tension-plan.js", "director-finale-plan.js", "director-kinetic.js", "director-effects.js", "director-preview.js", "director-accent-map.js", "director-live.js", "arena-presentation.js", "arena.js", "crowd.js", "show2.js", "show2.css", "control.html", "control.js",
   "sounds/_list.json", "manifest.webmanifest", "icons/favicon.ico", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
-  "fx-audience.js", "fx-audience.css", "fx-crane.js", "fx-detour.js", "fx-clone.js", "fx-swap.js", "fx-rebound.js", "fx-cat-chase.js", "fx-suction.js", "fx-toast.js", "fx-rabbit.js",
+  "media/mc/cup-label.woff2", "fx-audience.js", "fx-audience.css", "fx-crane.js", "fx-detour.js", "fx-clone.js", "fx-swap.js", "fx-rebound.js", "fx-cat-chase.js", "fx-suction.js", "fx-toast.js", "fx-rabbit.js",
   "vault-party.js", "vault-choreo.js", "vault-closeup.js", "desk-vault.js", VAULT_VIDEO, "media/vault-last.webp",
   "vault-book.js", "media/vault/narration-paper.webp", "media/vault/narration-mincho.woff2",
   "media/vault/voice/party-bgm.m4a", "media/vault/voice/caught-bgm.m4a",

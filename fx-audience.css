@@ -1,3 +1,13 @@
+@font-face {
+  font-family:"Cup Noto";
+  src:url("media/mc/cup-label.woff2") format("woff2");
+  font-weight:900;
+  font-display:swap;
+}
+.caption.cup-call,.audience-vote strong {
+  font-family:"Cup Noto","Yu Gothic",sans-serif;
+  font-weight:900;
+}
 .audience-preview .hud,.audience-preview .controls { display:none; }
 .audience-menu:not([hidden]),.audience-vote {
   display:flex; justify-content:center; align-items:center; flex-wrap:wrap;

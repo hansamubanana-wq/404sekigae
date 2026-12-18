@@ -1,13 +1,61 @@
 "use strict";
 
-// 各数字は交換する隣同士の左側。終点から逆算して、名前と小道具を一度だけ組にする。
-const CUP_MOVES = [0,1,0,1,0,1,0,1];
+// to[i] は移動前の位置 i のカップが着く位置。lane は手前を通る方向。
+const CUP_MOVES = [
+  {to:[1,0,2], lane: 1, ms:980},
+  {to:[0,2,1], lane:-1, ms:860},
+  {to:[2,0,1], lane: 1, ms:1430},
+  {to:[0,1,2], lane:-1, ms:730, feint:true},
+  {to:[0,2,1], lane: 1, ms:740},
+  {to:[1,2,0], lane: 1, ms:1320},
+  {to:[0,2,1], lane:-1, ms:680},
+  {to:[1,0,2], lane: 1, ms:620},
+];
+const CUP_GAP = .69;
+
+function cupPath(move,i,t) {
+  if (t === 1) return [CUP_GAP*(move.to[i]-1),0];
+  const dx = move.to[i]-i;
+  const u = .5-.5*Math.cos(Math.PI*t);
+  if (move.feint && i < 2) {
+    // 途中で折り返す。位置も奥行きも同じ軌道を戻る。
+    const a = .35*Math.sin(Math.PI*t)**2;
+    const dir = i===0 ? 1 : -1;
+    return [CUP_GAP*(i-1+dir*a),dir*move.lane*.338*2*Math.sqrt(a*(1-a))];
+  }
+  // 3個の巡回では、長距離を進む1個が他の2個とすれ違う間、前後の間隔を保つ。
+  const cycle = move.to[0]===2 || move.to[2]===0;
+  const depth = cycle ? Math.sin(Math.PI*.5*Math.min(1,t*3.1,(1-t)*3.1)) : Math.sin(Math.PI*t);
+  return [CUP_GAP*(i-1+dx*u),Math.sign(dx)*move.lane*.338*depth];
+}
+
+async function shuffleCups(rig,state) {
+  const {slots,moves,gap} = rig;
+  for (const [j,move] of moves.entries()) {
+    const from = state.aim;
+    const aim = move.feint || move.to[2]===2 ? -gap/2 : move.to[0]===0 ? gap/2 : 0;
+    sfx("whoosh",{vol:.28,rate:1+j*.055});
+    await tween(move.ms,t=>{
+      const arc = Math.sin(Math.PI*t);
+      state.aim = lerp(from,aim,smoothGroove(t*1.7))+.10*Math.sin(2*Math.PI*t);
+      state.slide = (t-.5)*gap*move.lane;
+      state.sweep = state.lift = arc;
+      slots.forEach(({token},i)=>{
+        const [x,z] = cupPath(move,i,t);
+        token.position.set(x,0,z);
+      });
+    },ease.linear);
+    const before = slots.slice();
+    move.to.forEach((dest,i)=>{ slots[dest] = before[i]; });
+    if (j<moves.length-1) await sleep(move.feint ? 180 : 100);
+  }
+}
 
 function audienceBooth(list) {
   const group = new THREE.Group();
   group.position.set(0,1.244,PODIUM_Z);
   V.scene.add(group);
-  const gap = .69;
+  const gap = CUP_GAP;
   const x = i => (i-(list.length-1)/2)*gap;
   const resources = new Set();
   const keep = obj => { resources.add(obj); return obj; };
@@ -52,11 +100,13 @@ function audienceBooth(list) {
   ink.fill();
   ink.beginPath();
   ink.moveTo(344,34); ink.lineTo(384,0); ink.lineTo(424,34); ink.fill();
-  ink.fillStyle = "#10182c";
-  ink.font = '900 115px "M PLUS Rounded 1c","Yu Gothic",sans-serif';
-  ink.textAlign = "center";
-  ink.textBaseline = "middle";
-  ink.fillText(front ? "最前列中央" : "中央のカップ",384,110,712);
+  const lettering = makeCanvas(sign.width,sign.height);
+  const pen = lettering.getContext("2d");
+  pen.fillStyle = "#10182c";
+  pen.font = '900 115px "Cup Noto","Yu Gothic",sans-serif';
+  pen.textAlign = "center";
+  pen.textBaseline = "middle";
+  pen.fillText(front ? "最前列中央" : "中央のカップ",384,110,712);
   const plaque = new THREE.Mesh(keep(new THREE.PlaneGeometry(.81,.196)),
     keep(new THREE.MeshBasicMaterial({map:keep(canvasTex(sign)),transparent:true,toneMapped:false})));
   plaque.position.set(0,-.057,.649);
@@ -67,9 +117,17 @@ function audienceBooth(list) {
   mark.position.set(x(1),.003,.365);
   mark.visible = false;
   group.add(mark);
-  const swap = i => { [slots[i],slots[i+1]] = [slots[i+1],slots[i]]; };
+  function writeLabel(t) {
+    plaque.visible = mark.visible = true;
+    const right = Math.ceil(sign.width*t);
+    if (right>0) ink.drawImage(lettering,0,0,right,sign.height,0,0,right,sign.height);
+    plaque.material.map.needsUpdate = true;
+  }
   const moves = CUP_MOVES;
-  for (const i of [...moves].reverse()) swap(i);
+  for (const move of [...moves].reverse()) {
+    const after = slots.slice();
+    move.to.forEach((dest,i)=>{ slots[i] = after[dest]; });
+  }
   slots.forEach(({token},i) => token.position.x = x(i));
   function cover({cup,card},t) {
     cup.position.y = .32*Math.sin(t*Math.PI);
@@ -110,7 +168,7 @@ function audienceBooth(list) {
     keyLight.intensity = .68*t;
     light.intensity = 1.15-.86*t;
   }
-  return {group,slots,mark,plaque,front,moves,swap,cover,x,gap,trim,spotlight,shower,dispose() {
+  return {group,slots,mark,plaque,front,moves,writeLabel,cover,x,gap,trim,spotlight,shower,dispose() {
     foil.dispose();
     slots.forEach(({card}) => dropCard(card));
     group.removeFromParent();
@@ -181,8 +239,6 @@ async function prepareCupCall() {
 }
 
 async function callCupPosition(rig,state,buffer) {
-  rig.plaque.visible = true;
-  rig.mark.visible = true;
   const label = document.createElement("div");
   label.className = "caption cup-call";
   label.textContent = rig.front ? "最前列中央は…" : "中央のカップに注目！";
@@ -358,8 +414,10 @@ async function openMiddleCup(rig,state,choice,shot,audio) {
 async function announceFinalCups(keys) {
   const list = keys.map(key => ({key,s:seats[key]}));
   const previous = show2State.canPauseNow;
+  // Canvas はフォントの到着後も自動で再描画されないため、描く前に待つ。
+  await document.fonts.load('900 115px "Cup Noto"', "最前列中央のカップ").catch(()=>{});
   const rig = audienceBooth(list);
-  const {slots,moves,cover,group,gap,x} = rig;
+  const {slots,cover,group,x} = rig;
   const state = {mix:0,aim:0,sweep:0,lift:0,slide:0,present:0,talk:0};
   const release = audienceDealer(state);
   show2State.canPauseNow = true;
@@ -381,24 +439,9 @@ async function announceFinalCups(keys) {
       slots.forEach(e=>cover(e,t));
     });
     await callCupPosition(rig,state,await call);
-    await camGo(shot(.365,2.09),450);
-    for (const [j,i] of moves.entries()) {
-      const a = slots[i].token, b = slots[i+1].token;
-      const from = state.aim;
-      const ms = Math.round(800*Math.pow(.275,j/(moves.length-1)));
-      sfx("whoosh",{vol:.28,rate:1+j*.09});
-      await tween(ms,t=>{
-        const arc = Math.sin(Math.PI*t), u = .5-.5*Math.cos(Math.PI*t);
-        state.aim = lerp(from,x(i+.5),smoothGroove(t*1.7));
-        state.slide = (u-.5)*gap;
-        state.sweep = arc;
-        state.lift = arc;
-        const depth = .322;
-        a.position.set(x(i)+gap*u,arc*.016,-depth*arc);
-        b.position.set(x(i+1)-gap*u,0,depth*arc);
-      },ease.linear);
-      rig.swap(i);
-    }
+    await tween(810,rig.writeLabel,ease.linear);
+    await camGo(shot(.765,1.92,2.92,1.42),600);
+    await shuffleCups(rig,state);
     state.slide = 0;
     const lastAim = state.aim;
     await tween(140,t=>state.aim=lerp(lastAim,x(1),t));
