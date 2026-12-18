@@ -593,7 +593,7 @@ async function initWorld(beforeNames) {
   show2BuildRoom();
   buildSpots();
   buildDesks();
-  V.deskVault = buildDeskVault();
+  V.deskVault = null;
   buildArena();
   buildCrowd();
   buildStage();

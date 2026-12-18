@@ -1433,7 +1433,7 @@ async function warmUpShaders() {
     }
   });
   try {
-    V.deskVault.warmup(true);
+    V.deskVault?.warmup(true);
     await V.renderer.compileAsync(V.scene, V.camera);
     V.composer.render();
     if (V.lightBloom) {
@@ -1442,7 +1442,7 @@ async function warmUpShaders() {
     }
     V.renderer.getContext().finish();
   } finally {
-    V.deskVault.warmup(false);
+    V.deskVault?.warmup(false);
     setReducedEffects(false);
     culled.forEach(object => { object.frustumCulled = true; });
     V.frontImpactRings.visible = false;

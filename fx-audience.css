@@ -1,0 +1,22 @@
+.audience-preview .hud,.audience-preview .controls { display:none; }
+.audience-menu:not([hidden]),.audience-vote {
+  display:flex; justify-content:center; align-items:center; flex-wrap:wrap;
+  position:fixed; bottom:max(3vh,env(safe-area-inset-bottom)); left:50%;
+  transform:translateX(-50%); width:94%; z-index:64; gap:.6em;
+}
+.audience-menu button,.audience-vote button {
+  padding:.55em .85em; border:1px solid #86c5ff; color:white;
+  background:#08132bf5; border-radius:.7em; font:bold min(3.1vw,3.7vh) system-ui;
+}
+.audience-menu button {font-size:clamp(16px,2vw,26px)}
+.audience-vote button[aria-pressed=true] {background:#ffda72;color:#0b1430}
+.audience-vote strong {width:100%; text-align:center; font-size:min(5vw,4.4vh); text-shadow:0 2px 5px black,0 0 10px black}
+.audience-vote div {width:72%;height:3px;background:#ffdb68}
+@media(max-aspect-ratio:1/1){
+  .audience-vote button {width:45%;font-size:4vw}
+}
+
+.caption.audience-answer {
+  bottom:8vh; letter-spacing:.05em; font-size:min(6vw,5vh); font-weight:900;
+  text-shadow:0 1px 4px #000,0 0 8px #000;
+}

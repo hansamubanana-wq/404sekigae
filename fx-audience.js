@@ -1,0 +1,273 @@
+"use strict";
+
+// 各数字は交換する隣同士の左側。終点から逆算して、名前と小道具を一度だけ組にする。
+const CUP_MOVES = [0,1,0,1,0,1,0,1];
+
+function audienceBooth(list) {
+  const group = new THREE.Group();
+  group.position.set(0,1.244,PODIUM_Z);
+  V.scene.add(group);
+  const gap = .69;
+  const x = i => (i-(list.length-1)/2)*gap;
+  const resources = new Set();
+  const keep = obj => { resources.add(obj); return obj; };
+  const metal = keep(new THREE.MeshStandardMaterial({color:0x273651,metalness:.68,roughness:.24}));
+  const edge = keep(new THREE.MeshBasicMaterial({color:hdr(0x49e6f9,.88)}));
+  const gold = keep(new THREE.MeshBasicMaterial({color:hdr(0xfbbf24,1.65)}));
+  const surface = new THREE.Mesh(keep(new V.RoundedBox(2.44,.045,1.16,2,.02)),metal);
+  surface.position.y = -.024;
+  group.add(surface);
+  const shell = keep(new THREE.CylinderGeometry(.217,.313,.405,48));
+  const rim = keep(new THREE.TorusGeometry(.309,.012,8,48));
+  const light = new THREE.PointLight(0xfff0d0,1.15,4);
+  light.position.set(-.45,1.6,1.25);
+  group.add(light);
+  const slots = list.map((entry,i) => {
+    const token = new THREE.Group();
+    group.add(token);
+    const card = pairCard(entry.s,"",.313);
+    token.add(card);
+    card.position.y = .157;
+    const cup = new THREE.Group();
+    token.add(cup);
+    const body = new THREE.Mesh(shell,metal);
+    body.position.y = .209;
+    cup.add(body);
+    for (const [y,size] of [[.016,1],[.367,.735],[.412,.705]]) {
+      const line = new THREE.Mesh(rim,edge);
+      line.rotation.x = Math.PI/2;
+      line.scale.setScalar(size);
+      line.position.y = y;
+      cup.add(line);
+    }
+    return {entry,token,card,cup};
+  });
+  const mark = new THREE.Mesh(keep(new THREE.BoxGeometry(gap*.87,.025,.045)),gold);
+  mark.position.set(x(1),.003,.365);
+  mark.visible = false;
+  group.add(mark);
+  const swap = i => { [slots[i],slots[i+1]] = [slots[i+1],slots[i]]; };
+  const moves = CUP_MOVES;
+  for (const i of [...moves].reverse()) swap(i);
+  slots.forEach(({token},i) => token.position.x = x(i));
+  function cover({cup,card},t) {
+    cup.position.y = .32*Math.sin(t*Math.PI);
+    cup.position.z = -.22*(1-t);
+    card.position.z = .32*(1-t);
+    card.rotation.x = -t*1.42;
+    card.position.y = .015+.146*Math.cos(1.42*t);
+    card.visible = t < .995;
+  }
+  return {group,slots,mark,moves,swap,cover,x,gap,dispose() {
+    slots.forEach(({card}) => dropCard(card));
+    group.removeFromParent();
+    resources.forEach(r => r.dispose());
+  }};
+}
+
+// 通常の待機モーションの後に手首の目標を与える。腕の長さと肘は既存のIKに任せる。
+function audienceDealer(state) {
+  const h = mcHost;
+  if (!h?.arms) return () => {};
+  const {actor,arms,body,head} = h;
+  const start = actor.position.clone(), scale = actor.scale.clone(), visible = actor.visible;
+  const mic = arms[0].mic;
+  const remove = addFrameHook((dt,time) => {
+    actor.visible = true;
+    poseMcWaiting(h,time,0,0,false);
+    const {mix,aim,sweep,lift} = state;
+    actor.scale.copy(scale).multiplyScalar(1+.17*mix);
+    actor.position.set(lerp(start.x,aim*.54,mix),start.y,lerp(start.z,PODIUM_Z-.72,mix));
+    head.rotation.x = (.10+.19*sweep)*mix;
+    head.rotation.y = .36*aim;
+    body.rotation.x = (.055+.065*sweep)*mix;
+    body.position.x = .08*aim;
+    mic.visible = mix < .35;
+    if (mix < .01) return;
+    for (const arm of arms) {
+      const side = arm.side;
+      const reach = sweep*clamp01(.85+side*aim*1.4);
+      const tx = side*(.36-.15*reach)+.28*aim+state.slide*reach;
+      placeMcArm(h,arm,lerp(side*.34,tx,mix),lerp(.84,1.22+.12*lift+.055*reach,mix),lerp(.05,.24+.25*reach,mix));
+      orientMcHand(h,arm.palm,h.axis.set(-side*.25,-.57,1).normalize(),side*1.1);
+    }
+    arms[1].open.visible = true;
+    arms[1].fist.visible = false;
+  });
+  return () => {
+    remove();
+    actor.position.copy(start);
+    actor.scale.copy(scale);
+    actor.visible = visible;
+    body.rotation.x = 0;
+    mic.visible = true;
+    poseMcWaiting(h,V.time,0,0,false);
+  };
+}
+
+async function audienceGuess(entries) {
+  const panel = document.createElement("div");
+  panel.className = "audience-vote";
+  const question = document.createElement("strong");
+  question.textContent = "最前列中央は誰？";
+  panel.append(question);
+  let choice;
+  for (const {entry} of [...entries].sort((a,b)=>a.entry.s.no-b.entry.s.no)) {
+    const btn = document.createElement("button");
+    btn.textContent = entry.s.name;
+    btn.onclick = () => {
+      if (show2State.paused) return;
+      choice = entry;
+      panel.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b===btn)));
+      sfx("click");
+    };
+    panel.append(btn);
+  }
+  const bar = document.createElement("div");
+  panel.append(bar);
+  document.body.append(panel);
+  try {
+    await tween(3700,t=>bar.style.transform="scaleX("+(1-t)+")",ease.linear);
+    return choice;
+  } finally { panel.remove(); }
+}
+
+async function announceFinalCups(keys) {
+  const list = keys.map(key => ({key,s:seats[key]}));
+  const previous = show2State.canPauseNow;
+  const rig = audienceBooth(list);
+  const {slots,moves,cover,group,gap,x} = rig;
+  const state = {mix:0,aim:0,sweep:0,lift:0,slide:0};
+  const release = audienceDealer(state);
+  show2State.canPauseNow = true;
+  const shot = (height,span) => {
+    const distance = Math.max(span,2.91/V.camera.aspect)/(2*Math.tan(V.camera.fov*Math.PI/360));
+    return camPoseLook(v3(0,1.50+distance*Math.sin(height),PODIUM_Z+distance*Math.cos(height)),v3(0,1.50,PODIUM_Z));
+  };
+  try {
+    stopMcReaction();
+    focusAnnouncement(keys);
+    slots.forEach(e=>cover(e,0));
+    await Promise.all([camGo(shot(.24,2.05),950),tween(850,t=>state.mix=t)]);
+    await sleep(1450);
+    sfx("whoosh");
+    await tween(440,t=>{
+      state.sweep = Math.sin(t*Math.PI);
+      slots.forEach(e=>cover(e,t));
+    });
+    await camGo(shot(.365,2.09),450);
+    for (const [j,i] of moves.entries()) {
+      const a = slots[i].token, b = slots[i+1].token;
+      const from = state.aim;
+      const ms = Math.round(800*Math.pow(.275,j/(moves.length-1)));
+      sfx("whoosh",{vol:.28,rate:1+j*.09});
+      await tween(ms,t=>{
+        const arc = Math.sin(Math.PI*t), u = .5-.5*Math.cos(Math.PI*t);
+        state.aim = lerp(from,x(i+.5),smoothGroove(t*1.7));
+        state.slide = (u-.5)*gap;
+        state.sweep = arc;
+        state.lift = arc;
+        const depth = .322;
+        a.position.set(x(i)+gap*u,arc*.016,-depth*arc);
+        b.position.set(x(i+1)-gap*u,0,depth*arc);
+      },ease.linear);
+      rig.swap(i);
+    }
+    state.slide = 0;
+    const lastAim = state.aim;
+    await tween(140,t=>state.aim=lerp(lastAim,x(1),t));
+    rig.mark.visible = true;
+    const choice = await audienceGuess(slots);
+    sfx("heart");
+    const winner = slots[1];
+    await tween(510,t=>{ state.lift=t; state.sweep=t; cover(winner,1-t); });
+    sfx("chime");
+    const name = (choice === winner.entry ? "正解！　" : "")+winner.entry.s.name;
+    const shown = caption(name,1050,"audience-answer");
+    await sleep(820);
+    await tween(390,t=>{
+      state.lift = state.sweep = 1-t;
+      slots.forEach(e=>{ if(e!==winner) cover(e,1-t); });
+    });
+    await shown;
+    await sleep(290);
+    show2SetPhase("reveal","NOW REVEALING",list.map(x=>x.s.name));
+    // 同じカードを教卓から直接飛ばす。カメラが戻る間も座標はワールド空間で保持。
+    const cards = slots.map(e=>e.card);
+    cards.forEach(card=>V.scene.attach(card));
+    const starts = cards.map(card=>card.position.clone());
+    const ends = list.map(({key})=>V.seat[key].pivot.position.clone());
+    await Promise.all([camHome(1450),tween(1450,t=>{
+      state.mix = 1-t;
+      state.aim = x(1)*(1-t);
+      group.scale.y = Math.max(.001,1-t);
+      cards.forEach((card,i)=>{
+        const u = smoothGroove((t-i*.042)/.86);
+        card.position.lerpVectors(starts[i],ends[i],u);
+        card.position.y += Math.sin(u*Math.PI)*1.65;
+        card.quaternion.identity().slerp(V.homeQuat,u);
+        card.scale.setScalar(lerp(.313,1,u));
+      });
+    },ease.linear)]);
+    await Promise.all(list.map(({s,key},i)=>landCard(cards[i],s,key)));
+    pairCount += list.length;
+    show2React();
+    await sleep(480);
+  } finally {
+    release();
+    rig.dispose();
+    if (V.camRig) await camHome(350);
+    show2State.canPauseNow = previous;
+    focusAnnouncement();
+    for (const {s,key} of list) if (hidden.has(key)) await land(s,key,"pop");
+  }
+}
+
+async function previewFinalCups() {
+  document.body.classList.add("audience-preview");
+  const panel = document.createElement("div");
+  panel.className = "audience-menu";
+  document.body.append(panel);
+  try {
+    await initWorld(async()=>{});
+    await soundInit();
+    await prepareMcIntro();
+    V.renderer.setAnimationLoop(frame);
+    document.body.classList.add("ready");
+    const names = ["青山 そら","星野 りく","水野 あお"];
+    const people = names.map((name,i)=>({name,no:101+i,kana:"",gender:i%2 ? "boy" : "girl"}));
+    for (const s of people) {
+      const face = makeCanvas(640,342);
+      drawFace(face.getContext("2d"),640,342,s,{});
+      V.cardFaces[s.no] = [canvasTex(face)];
+      V.plateTex[s.no] = V.cardFaces[s.no][0];
+    }
+    const button = document.createElement("button");
+    button.textContent = "最後の3席を再生";
+    panel.append(button);
+    hidden = new Set(realSeatPositions);
+    syncAllSeats();
+    button.onclick = async()=>{
+      panel.hidden = true;
+      const keys = [REAR_EDGE_SEATS[0], FRONT_ROW.key, REAR_EDGE_SEATS[1]];
+      keys.forEach((key,i)=>seats[key]=people[i]);
+      hidden = new Set(realSeatPositions);
+      syncAllSeats();
+      resetPairDeck(keys.length);
+      show2Start(keys.length);
+      beginMcShow();
+      try {
+        await soundUnlock();
+        await bgm("tension");
+        await announceFinalCups(keys);
+        await sleep(2150);
+      } finally {
+        fadeOutBgm(BGM.playing,.4);
+        BGM.request = BGM.playing = null;
+        endMcShow();
+        show2End();
+        panel.hidden = false;
+      }
+    };
+  } catch(error) { panel.textContent="3Dの準備に失敗しました"; console.error(error); }
+}

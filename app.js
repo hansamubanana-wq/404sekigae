@@ -465,7 +465,6 @@ async function shuffleSeats(scope = null) {
 
   const operation = scope ? "選んだ席でやり直し" : "席替え";
   if (!worldReady) { recordSeatHistory(operation); renderSheet(); return; }
-  frontRowPrime(movable);   // ボタン操作の中で直接、音付き再生を試す
   const unlocked = soundUnlock();
   if (scope) sfx("click");
 
@@ -514,7 +513,16 @@ async function shuffleSeats(scope = null) {
       if (list.some(x => x.key === FRONT_ROW.key)) {
         const finalRound = r === R - 1;
         if (scope && finalRound && list.length >= 3) await arenaDuring(()=>cutTension(hidden.size),["wide"],false,5200);
-        try { await announceFrontRow(FRONT_ROW.key, list.filter(x => x.key !== FRONT_ROW.key), { finalRound, beatSync: !scope }); }
+        try {
+          const keys = [REAR_EDGE_SEATS[0], FRONT_ROW.key, REAR_EDGE_SEATS[1]];
+          if (finalRound && keys.every(key => rounds[r].includes(key))) {
+            await announceFinalCups(keys);
+          } else {
+            for (let i = 0; i < list.length; i += 2) {
+              await announcePair(list.slice(i,i+2), { intro:"curtain", travel:"arc" });
+            }
+          }
+        }
         finally { crowdAudioMode('normal'); }
       } else if (featured) {
         await announcePair(list, { intro: featured, travel: "spot" });
@@ -692,6 +700,7 @@ addEventListener("DOMContentLoaded", () => {
     return nextLoadingFrame();
   };
   const preview = new URLSearchParams(location.search).get("try");
+  if (preview === "cups") return previewFinalCups();
   if (preview === "vault-opening") {
     previewFrontRowVideo();
     return;
@@ -730,7 +739,6 @@ addEventListener("DOMContentLoaded", () => {
     return;
   }
   const musicReady = bgmPrepare();
-  const videoReady = frontRowPrepare();
   initWorld(() => stage(2, "名札と文字を準備"))
     .then(async () => {
       prepareMcIntro();
@@ -742,8 +750,7 @@ addEventListener("DOMContentLoaded", () => {
       }
       await stage(4, "BGMと効果音を準備");
       await Promise.allSettled([soundReady, musicReady]);
-      await stage(5, "最前列の動画を準備");
-      await videoReady;
+      await stage(5, "座席を表示");
       document.getElementById("loadStage").textContent = "準備完了";
       document.getElementById("loadProgress").value = 5;
       V.renderer.setAnimationLoop(frame);
