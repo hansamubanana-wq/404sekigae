@@ -9,6 +9,10 @@ for (const move of [...moves].reverse()) {
   slots = Array.from(move.to, dest => slots[dest]);
 }
 assert.notEqual(slots[1],target[1]);
+assert.equal(moves.length,14);
+assert.equal(moves.filter(m=>m.feint).length,2);
+const duration = moves.reduce((ms,m)=>ms+m.ms+(m.feint?180:100),-100);
+assert.equal(duration,14300);
 let minimum = Infinity;
 for (const move of moves) {
   assert.ok(move.ms >= 620);
@@ -28,4 +32,4 @@ for (const move of moves) {
   move.to.forEach((dest,i)=>{ slots[dest]=before[i]; });
 }
 assert.deepEqual(slots,target);
-console.log("Cups: verified 8 paths, final positions and minimum separation",minimum);
+console.log("Cups: verified 14 paths, final positions and minimum separation",minimum);

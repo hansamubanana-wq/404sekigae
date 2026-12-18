@@ -10,6 +10,13 @@ const CUP_MOVES = [
   {to:[1,2,0], lane: 1, ms:1320},
   {to:[0,2,1], lane:-1, ms:680},
   {to:[1,0,2], lane: 1, ms:620},
+  // 右側のフェイントから、前半と逆のレーンで3個を回す。
+  {to:[0,1,2], lane: 1, ms:780, feint:true, right:true},
+  {to:[1,2,0], lane:-1, ms:1350},
+  {to:[1,0,2], lane: 1, ms:740},
+  {to:[0,2,1], lane:-1, ms:690},
+  {to:[2,0,1], lane:-1, ms:1300},
+  {to:[1,0,2], lane:-1, ms:620},
 ];
 const CUP_GAP = .69;
 
@@ -17,10 +24,11 @@ function cupPath(move,i,t) {
   if (t === 1) return [CUP_GAP*(move.to[i]-1),0];
   const dx = move.to[i]-i;
   const u = .5-.5*Math.cos(Math.PI*t);
-  if (move.feint && i < 2) {
+  const left = move.right ? 1 : 0;
+  if (move.feint && (i===left || i===left+1)) {
     // 途中で折り返す。位置も奥行きも同じ軌道を戻る。
     const a = .35*Math.sin(Math.PI*t)**2;
-    const dir = i===0 ? 1 : -1;
+    const dir = i===left ? 1 : -1;
     return [CUP_GAP*(i-1+dir*a),dir*move.lane*.338*2*Math.sqrt(a*(1-a))];
   }
   // 3個の巡回では、長距離を進む1個が他の2個とすれ違う間、前後の間隔を保つ。
@@ -33,8 +41,8 @@ async function shuffleCups(rig,state) {
   const {slots,moves,gap} = rig;
   for (const [j,move] of moves.entries()) {
     const from = state.aim;
-    const aim = move.feint || move.to[2]===2 ? -gap/2 : move.to[0]===0 ? gap/2 : 0;
-    sfx("whoosh",{vol:.28,rate:1+j*.055});
+    const aim = move.right ? gap/2 : move.to[2]===2 ? -gap/2 : move.to[0]===0 ? gap/2 : 0;
+    sfx("whoosh",{vol:.28,rate:1+.385*j/(moves.length-1)});
     await tween(move.ms,t=>{
       const arc = Math.sin(Math.PI*t);
       state.aim = lerp(from,aim,smoothGroove(t*1.7))+.10*Math.sin(2*Math.PI*t);
