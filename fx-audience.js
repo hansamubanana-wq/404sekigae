@@ -327,6 +327,7 @@ async function speakAtCups(state,label,buffer,minimumMs,waitForReply=false) {
       state.sweep = .6*Math.sin(Math.PI*t);
     },ease.linear);
     if (state.talk) await tween(250,t=>state.talk=1-t);
+    if (audio && !waitForReply && ms < minimumMs) bgmDuck(false);
     if (ms < minimumMs) await sleep(minimumMs-ms);
     if (waitForReply) {
       if (audio) bgmDuck(false);
@@ -364,7 +365,7 @@ async function cupPrompt(rig,state,remember) {
   }
   panel.append(row);
   const voice = await (remember ? rig.reminder : rig.question);
-  await speakAtCups(state,panel,voice,remember ? 3500 : 3700, !remember);
+  await speakAtCups(state,panel,voice,remember ? 8000 : 3700, !remember);
 }
 
 // 伏せた名札を胸元でめくり、読める間を置いてから対応するカップの前へ置く。
