@@ -109,7 +109,7 @@ async function audienceGuess(entries) {
   const panel = document.createElement("div");
   panel.className = "audience-vote";
   const question = document.createElement("strong");
-  question.textContent = "最前列中央は誰？";
+  question.textContent = entries[1].entry.key === FRONT_ROW.key ? "最前列中央は誰？" : "真ん中のカップは誰？";
   panel.append(question);
   let choice;
   for (const {entry} of [...entries].sort((a,b)=>a.entry.s.no-b.entry.s.no)) {

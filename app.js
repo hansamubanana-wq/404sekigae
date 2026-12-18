@@ -433,6 +433,20 @@ function placeCreatorInOrder(order, layout) {
   return order;
 }
 
+// 3席のやり直しは2人と1人に分けず、同じ教卓で答え合わせをする。
+function announcementRounds(order, partial) {
+  if (partial && order.length === 3) return [order.slice()];
+  return (!partial && DirectorTiming.rounds(order, FRONT_ROW.key)) || makeRounds(order);
+}
+
+function finalCupKeys(keys, threeSeatRetry) {
+  if (keys.length !== 3) return null;
+  const front = FRONT_ROW.key;
+  if (!keys.includes(front)) return threeSeatRetry ? keys.slice() : null;
+  const sides = keys.filter(key => key !== front);
+  return [sides[0], front, sides[1]];
+}
+
 async function shuffleSeats(scope = null) {
   if (busy || !canStartShuffle) return;
   const movable = realSeatPositions.filter(pos => !locked.has(pos) && (!scope || scope.has(pos)));
@@ -489,7 +503,7 @@ async function shuffleSeats(scope = null) {
     await showStart(movable, mc ?? undefined);
     updateStatus();
     const order = makeAnnouncementOrder(movable, seats);
-    const rounds = (!scope && DirectorTiming.rounds(order, FRONT_ROW.key)) || makeRounds(order);
+    const rounds = announcementRounds(order, !!scope);
     const frontAtEnd = rounds.at(-1).includes(FRONT_ROW.key);
     const R = rounds.length;
     let tensionStarted = false;
@@ -501,7 +515,8 @@ async function shuffleSeats(scope = null) {
       if (R >= 6 && r === Math.floor(R / 2)) await arenaDuring(()=>cutHalfway(hidden.size),["side","wide"],false,6400);
       if (!scope && !tensionStarted && hidden.size <= 3) { tensionStarted = true; await arenaDuring(()=>cutTension(hidden.size),["wide"],false,5200); }
       else if (scope && !frontAtEnd && R >= 4 && r === R - 2) await arenaDuring(()=>cutTension(hidden.size),["wide"],false,5200);
-      const specialRound = rounds[r].includes(FRONT_ROW.key);
+      const cups = r === R - 1 && finalCupKeys(rounds[r], !!scope && movable.length === 3);
+      const specialRound = cups || rounds[r].includes(FRONT_ROW.key);
       if (specialRound) crowdAudioMode('silent');
       else { crowdAudioMode('normal'); crowdReact('round', r); }
       const list = rounds[r].map(key => ({ s: seats[key], key }));
@@ -510,13 +525,12 @@ async function shuffleSeats(scope = null) {
         mcTransitionSfx("hit", { vol: .32 });
         shake(.065);
       }
-      if (list.some(x => x.key === FRONT_ROW.key)) {
+      if (specialRound) {
         const finalRound = r === R - 1;
         if (scope && finalRound && list.length >= 3) await arenaDuring(()=>cutTension(hidden.size),["wide"],false,5200);
         try {
-          const keys = [REAR_EDGE_SEATS[0], FRONT_ROW.key, REAR_EDGE_SEATS[1]];
-          if (finalRound && keys.every(key => rounds[r].includes(key))) {
-            await announceFinalCups(keys);
+          if (cups) {
+            await announceFinalCups(cups);
           } else {
             for (let i = 0; i < list.length; i += 2) {
               await announcePair(list.slice(i,i+2), { intro:"curtain", travel:"arc" });

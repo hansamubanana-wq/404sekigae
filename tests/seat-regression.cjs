@@ -31,6 +31,17 @@ run(load("director-live.js"));
 const app = load("app.js").split("/* ---------- \u8d77\u52d5 ---------- */")[0];
 assert.ok(app.length < load("app.js").length);
 run(app);
+// 3席の再抽選は選んだ座席の組み合わせにかかわらず1回のカップ演出。
+for (const keys of [["1-1","2-2","4-3"],["0-3","2-2","4-3"],["5-1","0-3","5-5"]]) {
+  const rounds = ctx.announcementRounds(keys,true);
+  assert.equal(rounds.length,1);
+  const cups = ctx.finalCupKeys(rounds[0],true);
+  assert.deepEqual([...cups].sort(),[...keys].sort());
+  if (keys.includes("0-3")) assert.equal(cups[1],"0-3");
+}
+assert.equal(ctx.finalCupKeys(["0-3","2-2"],true),null);
+assert.equal(ctx.finalCupKeys(["1-1","2-2","3-3"],false),null);
+assert.deepEqual([...ctx.finalCupKeys(["0-3","5-1","5-5"],false)],["5-1","0-3","5-5"]);
 assert.equal(run('FEATURED_ROUNDS.get(17) === "rabbit" && PAIR_FEINTS.rabbit === feintRabbit'), true);
 assert.equal(run('FEATURED_ROUNDS.get(15) === "toast" && PAIR_FEINTS.toast === feintToast'), true);
 assert.equal(run('FEATURED_ROUNDS.get(13) === "suction" && PAIR_FEINTS.suction === feintSuction'), true);
