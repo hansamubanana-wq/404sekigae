@@ -73,6 +73,13 @@ function audienceBooth(list) {
   const surface = new THREE.Mesh(keep(new V.RoundedBox(2.44,.045,1.16,2,.02)),metal);
   surface.position.y = -.024;
   group.add(surface);
+  // 側面に沿わせた絵と、俯瞰で見える天面の絵は同じテクスチャを使う。
+  const print = keep(new THREE.TextureLoader().load("media/mc/futaba-cup.png"));
+  print.colorSpace = THREE.SRGBColorSpace;
+  const decal = keep(new THREE.MeshBasicMaterial({map:print,transparent:true,depthWrite:false,toneMapped:false}));
+  const curved = keep(new THREE.CylinderGeometry(.235,.306,.296,24,1,true,-.575,1.15));
+  const top = keep(new THREE.PlaneGeometry(.28,.28));
+  const enamel = keep(new THREE.MeshStandardMaterial({color:0x285590,metalness:.22,roughness:.36}));
   const shell = keep(new THREE.CylinderGeometry(.217,.313,.405,48));
   const rim = keep(new THREE.TorusGeometry(.309,.012,8,48));
   const light = new THREE.PointLight(0xfff0d0,1.15,4);
@@ -86,7 +93,13 @@ function audienceBooth(list) {
     card.position.y = .157;
     const cup = new THREE.Group();
     token.add(cup);
-    const body = new THREE.Mesh(shell,metal);
+    const body = new THREE.Mesh(shell,enamel);
+    const face = new THREE.Mesh(curved,decal);
+    face.position.y = -.013;
+    const cap = new THREE.Mesh(top,decal);
+    cap.rotation.x = -Math.PI/2;
+    cap.position.y = .205;
+    body.add(face,cap);
     body.position.y = .209;
     cup.add(body);
     for (const [y,size] of [[.016,1],[.367,.735],[.412,.705]]) {
@@ -300,31 +313,27 @@ async function callCupPosition(rig,state,buffer) {
   }
 }
 
-async function audienceGuess(entries) {
+async function cupPrompt(rig,remember) {
   const panel = document.createElement("div");
-  panel.className = "audience-vote";
-  const question = document.createElement("strong");
-  question.textContent = entries[1].entry.key === FRONT_ROW.key ? "最前列中央は誰？" : "真ん中のカップは誰？";
-  panel.append(question);
-  let choice;
-  for (const {entry} of [...entries].sort((a,b)=>a.entry.s.no-b.entry.s.no)) {
-    const btn = document.createElement("button");
-    btn.textContent = entry.s.name;
-    btn.onclick = () => {
-      if (show2State.paused) return;
-      choice = entry;
-      panel.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b===btn)));
-      sfx("click");
-    };
-    panel.append(btn);
+  panel.className = "cup-prompt "+(remember ? "cup-memory" : "cup-question");
+  const title = document.createElement("strong");
+  title.textContent = remember ? "名前と位置を覚えてください" :
+    (rig.front ? "最前列中央は誰？" : "真ん中のカップは誰？");
+  panel.append(title);
+  const row = document.createElement("div");
+  if (remember) row.textContent = "このあとカップをシャッフルします";
+  else {
+    // 正解を並び順で明かさないように出席番号順で表示する。
+    for (const {entry} of [...rig.slots].sort((a,b)=>a.entry.s.no-b.entry.s.no)) {
+      const name = document.createElement("span");
+      name.textContent = entry.s.name;
+      row.append(name);
+    }
   }
-  const bar = document.createElement("div");
-  panel.append(bar);
+  panel.append(row);
   document.body.append(panel);
-  try {
-    await tween(3700,t=>bar.style.transform="scaleX("+(1-t)+")",ease.linear);
-    return choice;
-  } finally { panel.remove(); }
+  try { await sleep(remember ? 3500 : 3700); }
+  finally { panel.remove(); }
 }
 
 // 伏せた名札を胸元でめくり、読める間を置いてから対応するカップの前へ置く。
@@ -352,7 +361,7 @@ async function presentCupNames(rig,state) {
     });
     sfx("land",{vol:.30,pan:home,rate:1+i*.1});
   }
-  await sleep(490);
+  await cupPrompt(rig,true);
 }
 
 const CUP_ROLL_MS = 2280;
@@ -369,32 +378,36 @@ function cupRevealAudio() {
 // 先に両端を確定する。中央の名前は最後の発表まで伏せておく。
 async function settleSideCups(rig,state,shot) {
   const sides = [rig.slots[0],rig.slots[2]];
-  for (const side of sides) {
-    const from = state.aim;
-    const aim = side.token.position.x;
-    sfx("flip",{vol:.48,pan:aim});
-    await tween(480,t=>{
-      state.aim = lerp(from,aim*.65,t);
-      state.sweep = state.lift = Math.sin(t*Math.PI);
-      rig.cover(side,1-t);
+  const middle = rig.slots[1];
+  // 中央の答えを残し、左右の名札と重ならない幅まで引く。
+  await Promise.all([camGo(shot(.31,2.12),480),tween(480,t=>{
+    middle.card.scale.setScalar(lerp(.568,.36,t));
+    middle.card.position.set(0,lerp(.349,.21,t),lerp(.50,.32,t));
+    middle.card.rotation.x = -.19*(1-t);
+    rig.spotlight(1-t);
+    state.present = state.lift = state.sweep = 1-t;
+  })]);
+  sfx("flip",{vol:.48});
+  await tween(680,t=>{
+    state.lift = state.sweep = Math.sin(t*Math.PI);
+    sides.forEach((side,i)=>{
+      const u = clamp01((t-i*.14)/.86);
+      rig.cover(side,1-smoothGroove(u/.76));
+      side.cup.scale.setScalar(1-smoothGroove((u-.65)/.35));
+      side.card.scale.setScalar(lerp(.313,.36,u));
+      side.card.position.y += .049*smoothGroove((u-.76)/.24);
     });
-    await tween(270,t=>{
-      side.cup.scale.setScalar(1-t);
-      side.card.scale.setScalar(lerp(.313,.38,t));
-      side.card.position.y = lerp(.161,.21,t);
-    },ease.out);
-    side.cup.visible = false;
-    await sleep(380);
-  }
+  },ease.linear);
+  sides.forEach(side=>side.cup.visible=false);
   show2SetPhase("reveal","NOW REVEALING",sides.map(o=>o.entry.s.name));
-  await sleep(470);
+  await sleep(650);
   const flights = sides.map(({card,entry})=>{
     V.scene.attach(card);
     return {card,from:card.position.clone(),to:V.seat[entry.key].pivot.position.clone()};
   });
   const fromAim = state.aim;
   sfx("whoosh",{vol:.64});
-  await Promise.all([camHome(1730),tween(1730,t=>{
+  await Promise.all([camHome(1300),tween(1300,t=>{
     state.aim = fromAim*(1-t);
     flights.forEach(({card,from,to},i)=>{
       const u = smoothGroove((t-.15-i*.055)/.79);
@@ -403,18 +416,35 @@ async function settleSideCups(rig,state,shot) {
       card.position.y += arc*1.55;
       card.position.x += (i ? 1 : -1)*arc*.68;
       card.quaternion.identity().slerp(V.homeQuat,u);
-      card.scale.setScalar(lerp(.38,1,u)+arc*.34);
+      card.scale.setScalar(lerp(.36,1,u)+arc*.34);
     });
   },ease.linear)]);
   await Promise.all(sides.map(({card,entry})=>landCard(card,entry.s,entry.key)));
   pairCount += 2;
   focusAnnouncement([rig.slots[1].entry.key]);
-  await sleep(820);
-  await camGo(shot(.31,2.12),1150);
+  await sleep(320);
+  show2SetPhase("reveal","NOW REVEALING",[middle.entry.s.name]);
+  await Promise.all([camGo(shot(.26,1.80,1.82,1.405),990),tween(990,t=>{
+    middle.card.scale.setScalar(lerp(.36,.568,t));
+    middle.card.position.set(0,lerp(.21,.349,t),lerp(.32,.50,t));
+    middle.card.rotation.x = -.19*t;
+    rig.spotlight(t);
+    state.present = state.sweep = state.lift = t;
+  })]);
 }
 
 // 最後の名札だけを追い、着地した席から会場全体に波を広げる。
-async function landMiddleCup(rig,state) {
+async function landMiddleCup(rig,state,audio) {
+  if (audio) {
+    playSfxBuffer(audio.impact,{vol:.92});
+    playSfxBuffer(audio.crash,{vol:.48});
+  }
+  boostGroove(2600,.50);
+  sfx("applause",{vol:.42,delay:.13,duration:2.65});
+  await tween(1140,t=>{
+    rig.radiate(clamp01(t*1.5));
+    rig.shower(t);
+  },ease.linear);
   const {card,entry:{s,key}} = rig.slots[1];
   V.scene.attach(card);
   const start = card.position.clone(), end = V.seat[key].pivot.position.clone();
@@ -445,7 +475,7 @@ async function landMiddleCup(rig,state) {
   await frontRowLandingImpact(key,false);
 }
 
-async function openMiddleCup(rig,state,choice,shot,audio) {
+async function openMiddleCup(rig,state,shot,audio) {
   const {slots,trim,mark} = rig;
   const winner = slots[1], {cup,card} = winner;
   for (const rim of cup.children.slice(1)) rim.material = trim;
@@ -472,19 +502,12 @@ async function openMiddleCup(rig,state,choice,shot,audio) {
     mark.visible = false;
     card.visible = true;
     show2SetPhase("reveal","NOW REVEALING",[winner.entry.s.name]);
-    boostGroove(2600,.50);
     card.children[1].material.color.setHex(0xffc54a).multiplyScalar(1.32);
-    if (audio) {
-      playSfxBuffer(audio.impact,{vol:.92});
-      playSfxBuffer(audio.crash,{vol:.48});
-    }
     sfx("chime",{vol:.65});
-    sfx("applause",{vol:.42,delay:.13,duration:2.65});
     bgmDuck(false);
-    const hit = choice === winner.entry;
-    const answer = caption((hit ? "正解！　" : "")+winner.entry.s.name,1770,"audience-answer");
-    await Promise.all([answer,tween(2170,t=>{
-      const ms = t*2170;
+    const answer = caption(winner.entry.s.name,1500,"audience-answer");
+    await Promise.all([answer,tween(1550,t=>{
+      const ms = t*1550;
       const rise = ease.out(clamp01(ms/430));
       const settle = smoothGroove((ms-310)/430);
       const scale = .313+.31*rise-.055*settle;
@@ -495,8 +518,8 @@ async function openMiddleCup(rig,state,choice,shot,audio) {
       cup.position.z = -.19-.04*settle;
       cup.rotation.z = -.16*(1-settle);
       state.present = rise;
-      rig.radiate(clamp01(ms/1100));
-      rig.shower(t);
+      cup.scale.setScalar(1-settle);
+      cup.visible = settle<1;
     },ease.linear)]);
   } finally {
     roll?.stop(.04);
@@ -538,10 +561,10 @@ async function announceFinalCups(keys) {
     state.slide = 0;
     const lastAim = state.aim;
     await tween(140,t=>state.aim=lerp(lastAim,x(1),t));
-    const choice = await audienceGuess(slots);
+    await cupPrompt(rig,false);
+    await openMiddleCup(rig,state,shot,audio);
     await settleSideCups(rig,state,shot);
-    await openMiddleCup(rig,state,choice,shot,audio);
-    await landMiddleCup(rig,state);
+    await landMiddleCup(rig,state,audio);
     show2React();
   } finally {
     release();
