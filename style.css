@@ -524,21 +524,77 @@ body.letterbox::before, body.letterbox::after { transform: none; }
 .fr-overlay .mc-subtitles {
   font-size: clamp(26px, var(--fr-caption-size, 9.36vh), 83px);
 }
+@font-face {
+  font-family: "Vault Mincho";
+  src: url("media/vault/narration-mincho.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
 .fr-narration {
   position: absolute;
   inset: 0;
   place-items: center;
-  padding: 5vh 5vw;
-  color: #fff;
-  font: 900 9vh/1.18 "MC Noto Sans", sans-serif;
-  font-size: 9dvh;
-  letter-spacing: .08em;
-  text-align: center;
-  text-wrap: balance;
-  overflow-wrap: anywhere;
 }
 .fr-narration:not([hidden]) {
   display: grid;
+}
+.fr-narration-page {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: min(86vw, 77vh, 800px);
+  width: min(86vw, 77dvh, 800px);
+  aspect-ratio: 1440 / 870;
+  transform: scale(var(--fr-page-scale, 1));
+  filter: brightness(var(--fr-page-light, 1)) drop-shadow(0 10px 25px #000b);
+}
+.fr-narration-page::before {
+  content: "";
+  position: absolute;
+  inset: 4%;
+  background: radial-gradient(ellipse, #e7cda1, #bd9461);
+}
+.fr-narration-paper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: brightness(.86) saturate(.76);
+}
+.fr-narration-copy {
+  position: relative;
+  width: 90%;
+  color: #302017;
+  font: 600 min(5.5vh, 7.1vw, 58px)/1.46 "Vault Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-size: min(5.5dvh, 7.1vw, 58px);
+  letter-spacing: .055em;
+  text-align: center;
+  mix-blend-mode: multiply;
+}
+.fr-narration-line {
+  white-space: nowrap;
+}
+.fr-narration-line span {
+  display: inline-block;
+  --fr-ink: 0;
+  opacity: var(--fr-ink);
+  filter: blur(calc((1 - var(--fr-ink)) * .095em));
+  text-shadow: 0 0 .035em #6040278c;
+  transform: scale(calc(1 + (1 - var(--fr-ink)) * .035));
+}
+.fr-preview-start {
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+  display: grid;
+  place-items: center;
+  background: #000;
+}
+.fr-preview-start button {
+  max-width: 90vw;
+  padding: 16px 24px;
 }
 .fr-party {
   position: absolute;

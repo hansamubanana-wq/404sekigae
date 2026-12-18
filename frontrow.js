@@ -1,8 +1,14 @@
 "use strict";
 // 最前列中央の発表: 前振り → 金庫動画 → 締め → 名前カードの着地
+// 語りの区切りと再生時刻に合わせ、紙面に1文字ずつインクを浮かべる。
+const FRONT_ROW_NARRATION = [
+  { text: "どんな金庫でも", times: [.34, .52, .74, 1.22, 1.54, 1.82, 2.12] },
+  { text: "開けてしまう男が、", times: [2.82, 3.00, 3.17, 3.34, 3.51, 3.70, 4.05, 4.32, 4.50] },
+  { text: "いるという。", times: [4.94, 5.06, 5.19, 5.33, 5.47, 5.58] },
+];
 const FRONT_ROW = {
   key: `0-${(cols - 1) / 2}`,  // 最前列 (教卓側の1列目) の中央の席
-  src: "media/vault/vault-reveal-v3.mp4?v=5",
+  src: "media/vault/vault-reveal-v3.mp4?v=6",
   still: "media/vault-last.webp",
   duration: 36.6,
   nameX: .505,
@@ -11,7 +17,7 @@ const FRONT_ROW = {
   nameSize: .15,
   nameFade: .45,
   subtitles: [
-    [.3, 6.25, "語り", "どんな金庫でも開けてしまう男が、いるという。", true],
+    [.3, 6.25, "語り", FRONT_ROW_NARRATION.map(line => line.text).join(""), true],
     [7, 12.4, "女性", "力を貸して。最前列中央の名前が、金庫の中にあるの。"],
     [13, 15.2, "名人", "任せろ。"],
     [19, 21, "女性", "来てくれたのね。"],
@@ -42,7 +48,14 @@ function frontRowDom() {
       <div class="fr-stage fr-render-layer"></div>
       <div class="fr-shock" aria-hidden="true"></div>
     </div>
-    <div class="fr-overlay"><div class="fr-narration" lang="ja" hidden><span></span></div></div>
+    <div class="fr-overlay">
+      <div class="fr-narration" lang="ja" hidden>
+        <div class="fr-narration-page">
+          <img class="fr-narration-paper" src="media/vault/narration-paper.webp" alt="" draggable="false">
+          <div class="fr-narration-copy" role="img" aria-label="${FRONT_ROW.subtitles[0].text}"></div>
+        </div>
+      </div>
+    </div>
     <div class="fr-screen"><div class="fr-name" aria-live="polite"></div></div>
     <div class="fr-panel" hidden>
       <p class="fr-status" role="status"></p>
@@ -53,6 +66,20 @@ function frontRowDom() {
   iris.className = "fr-iris";
   iris.hidden = true;
   const overlay = root.querySelector(".fr-overlay");
+  const narrationCopy = overlay.querySelector(".fr-narration-copy");
+  const narrationLetters = [];
+  for (const { text, times } of FRONT_ROW_NARRATION) {
+    const line = document.createElement("div");
+    line.className = "fr-narration-line";
+    Array.from(text).forEach((character, index) => {
+      const letter = document.createElement("span");
+      letter.textContent = character;
+      line.append(letter);
+      narrationLetters.push({ letter, at: times[index] });
+    });
+    narrationCopy.append(line);
+  }
+  document.fonts?.load('600 32px "Vault Mincho"', FRONT_ROW.subtitles[0].text).catch(() => {});
   const box = document.querySelector("#mcIntro .mc-subtitles").cloneNode(true);
   box.hidden = true;
   overlay.append(box);
@@ -63,7 +90,7 @@ function frontRowDom() {
     still: root.querySelector(".fr-still"), overlay,
     frame: root.querySelector(".fr-frame"), stage: root.querySelector(".fr-stage"),
     renderLayer: root.querySelector(".fr-render-layer"),
-    caption, subtitle: caption.currentText, narration: overlay.querySelector(".fr-narration"),
+    caption, subtitle: caption.currentText, narration: overlay.querySelector(".fr-narration"), narrationLetters,
     screen: root.querySelector(".fr-screen"),
     panel: root.querySelector(".fr-panel"), status: root.querySelector(".fr-status"),
     retry: root.querySelector(".fr-retry"), skip: root.querySelector(".fr-skip"), active: false,
@@ -187,14 +214,43 @@ function frontRowLayoutName() {
 }
 
 function frontRowSubtitle(cue, time = 0, prior) {
-  const { caption, narration } = FR;
+  const { caption, narration, narrationLetters } = FR;
   const centered = cue?.center && time >= cue.at && time < cue.end;
   narration.hidden = !centered;
   if (centered) {
-    if (narration.firstElementChild.textContent !== cue.text) narration.firstElementChild.textContent = cue.text;
-    narration.style.opacity = smoothGroove((time - cue.at) / .85) * smoothGroove((cue.end - time) / 1.0);
+    const arrival = smoothGroove((time - cue.at) / .48);
+    const departure = smoothGroove((cue.end - time) / .47);
+    narration.style.opacity = arrival * departure;
+    narration.style.setProperty("--fr-page-scale", .98 + .04 * smoothGroove((time - cue.at) / (cue.end - cue.at)));
+    narration.style.setProperty("--fr-page-light", .52 + .48 * departure);
+    for (const { letter, at } of narrationLetters) {
+      const ink = smoothGroove((time - at) / .25);
+      letter.style.setProperty("--fr-ink", ink);
+    }
   }
   mcShowCaption(time, cue?.text && !cue.center ? cue : null, prior, caption);
+}
+
+// iPadで金庫動画と字幕だけを確認する入口。通常の席替えを始めなくても試写できる。
+function previewFrontRowVideo() {
+  const start = document.createElement("div");
+  start.className = "fr-preview-start";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "金庫動画を再生";
+  start.append(button);
+  document.body.append(start);
+  frontRowPreload();
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      await playFrontRow({ name: "" });
+      await frontRowClose(0);
+    } finally {
+      button.disabled = false;
+      button.textContent = "もう一度再生";
+    }
+  });
 }
 
 function frontRowShock(amount = 0, zoom = 1, lines = false, origin = null) {

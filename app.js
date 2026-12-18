@@ -692,6 +692,10 @@ addEventListener("DOMContentLoaded", () => {
     return nextLoadingFrame();
   };
   const preview = new URLSearchParams(location.search).get("try");
+  if (preview === "vault-opening") {
+    previewFrontRowVideo();
+    return;
+  }
   const soundReady = soundInit();
   if ([...FEATURED_ROUNDS.values(), "cat-chase"].includes(preview)) {
     addEventListener("click", soundUnlock, { once: true });
