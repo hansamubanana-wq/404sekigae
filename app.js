@@ -29,6 +29,7 @@ const rearRowSeats = realSeatPositions.filter(key => key.startsWith(`${rows - 1}
 const REAR_EDGE_SEATS = rearRowSeats.length >= 2 ? [rearRowSeats[0], rearRowSeats.at(-1)] : [];
 // 制作者の席と発表順を指定する。
 const CREATOR_STUDENT_NO = 24;
+const creatorSeats = realSeatPositions.filter(key => key.startsWith(`${rows - 2}-`)).slice(1, -1);
 const seatIndices = new Map(realSeatPositions.map((key, index) => [key, index]));
 const seatNeighbors = realSeatPositions.map(key => {
   const [row, col] = key.split("-").map(Number);
@@ -105,10 +106,10 @@ function shuffleSeatStudents(layout, movable, warnings = []) {
   const creatorIndex = movable.findIndex(key => layout[key].no === CREATOR_STUDENT_NO);
   const creator = layout[movable[creatorIndex]];
   const rear = creator ? movable.filter(key =>
-    Number(key.split("-")[0]) >= rows - 2 && !REAR_EDGE_SEATS.includes(key)) : [];
+    creatorSeats.includes(key)) : [];
   const keepCreator = creator && !rear.length;
   if (keepCreator) {
-    warnings.push("最後列の両端を除く後方2列に移動可能な席がないため、対象者の現在の席を維持します。");
+    warnings.push("後ろから2列目の両端を除いた範囲に移動可能な席がないため、対象者の現在の席を維持します。");
   }
   const drawing = keepCreator ? movable.filter((_, i) => i !== creatorIndex) : movable;
   const reserved = rear.length ? { student: creator, seats: rear } : undefined;

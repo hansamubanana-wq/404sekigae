@@ -96,7 +96,7 @@ const specialRound = run(`(() => {
       uniqueSeats: new Set(full).size === realSeatPositions.length && full.length === realSeatPositions.length,
       partialRound: round(partial), missingEndRound: round(missingEnd), withoutFrontRound: round(withoutFront),
       eligible: draw([creatorKey, "5-1", "5-5", "4-3"]),
-      endsOnly: draw([creatorKey, "5-1", "5-5"]),
+      endsOnly: draw([creatorKey, "5-1", "5-5", "5-3", "4-0", "4-6"]),
       alreadyAtEnd: draw(["5-1", "5-5"], olderLayout),
       creatorKey,
     };
@@ -110,8 +110,8 @@ assert.deepEqual(Array.from(specialRound.missingEndRound), ["0-3", "2-3", "4-4"]
 assert.deepEqual(Array.from(specialRound.withoutFrontRound), ["4-4"], "a fixed front seat uses the existing round grouping");
 assert.ok(specialRound.uniqueSeats);
 assert.ok(specialRound.creatorOrder >= 8 && specialRound.creatorOrder <= 10);
-assert.equal(specialRound.eligible.creatorSeat, "4-3", "creator can use a non-end seat in the last two rows");
-assert.equal(specialRound.endsOnly.creatorSeat, specialRound.creatorKey, "creator keeps their seat when only the two ends are available");
+assert.equal(specialRound.eligible.creatorSeat, "4-3", "creator can use a non-end seat in the second-to-last row");
+assert.equal(specialRound.endsOnly.creatorSeat, specialRound.creatorKey, "creator keeps their seat when only the back row and the second-to-last row ends are available");
 assert.ok(specialRound.endsOnly.warned);
 assert.equal(specialRound.alreadyAtEnd.creatorSeat, "5-1", "an existing end seat is kept when the creator has no eligible move");
 assert.ok(specialRound.alreadyAtEnd.warned);
@@ -134,7 +134,7 @@ const outcome = run(`(() => {
     const creator = movable.find(k => base[k].no === CREATOR_STUDENT_NO);
     if (creator) {
       const pos = movable[result.findIndex(s => s.no === CREATOR_STUDENT_NO)];
-      const eligible = key => Number(key.split("-")[0]) >= rows - 2 && key !== "5-1" && key !== "5-5";
+      const eligible = key => ["4-1", "4-2", "4-3", "4-4", "4-5"].includes(key);
       if (movable.some(eligible) ? !eligible(pos) : pos !== creator) throw Error("reserved-seat condition");
     }
     if (warnings.length) counts.fallback++;
