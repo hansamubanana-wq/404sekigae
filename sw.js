@@ -1,7 +1,7 @@
 // オフラインでも開けるようにするキャッシュ
 // ・このサイトのファイル: ネットを優先 (更新がすぐ反映される)。つながらないときはキャッシュ
 // ・three.js やフォントなど外部のファイル: キャッシュを優先
-const CACHE = "sekigae-v144";
+const CACHE = "sekigae-v145";
 const VAULT_VIDEO = "media/vault/vault-reveal-v3.mp4?v=6";
 // 金庫演出は動画とパーティーの声をまとめて事前キャッシュする。
 const CORE = [
@@ -29,7 +29,7 @@ const CORE = [
   "vault-party.js", "vault-choreo.js", "vault-closeup.js", "desk-vault.js", VAULT_VIDEO, "media/vault-last.webp",
   "vault-book.js", "media/vault/narration-paper.webp", "media/vault/narration-mincho.woff2",
   "media/vault/voice/party-bgm.m4a", "media/vault/voice/caught-bgm.m4a",
-  ...["mc1", "mc2", "man1", "mc3", "woman1", "mc6", "mc4", "mc5"].map(name => `media/vault/voice/${name}.wav`),
+  ...["mc1", "mc2", "man1", "mc3", "woman1", "mc6", "mc4", "mc5", "mc7"].map(name => `media/vault/voice/${name}.wav`),
 ];
 
 self.addEventListener("install", e => {
