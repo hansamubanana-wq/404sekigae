@@ -308,13 +308,14 @@ function playCupVoice(state,buffer) {
   return playSfxBuffer(buffer,{vol:1,rate:TIME_SCALE,meter:state.meter});
 }
 
-// 新録の media/mc/cup-reveal.wav を追加したら、このパスとオフライン一覧を更新する。
-const CUP_REVEAL_LINE = null;
 async function callCupPosition(rig,state,buffer,beforeLift=false) {
   const label = document.createElement("div");
   label.className = "caption cup-call";
   label.textContent = rig.front ? "最前列中央は…" : "中央のカップに注目！";
-  if (beforeLift && CUP_REVEAL_LINE && buffer) label.textContent = "真ん中のカップに注目。中にいるのは…";
+  if (beforeLift) {
+    label.classList.add("cup-reveal");
+    label.textContent = "真ん中のカップに注目。中にいるのは…";
+  }
   await speakAtCups(state,label,buffer,1480,false,beforeLift);
 }
 
@@ -333,7 +334,13 @@ async function speakAtCups(state,label,buffer,minimumMs,waitForReply=false,befor
       state.aim = .18*Math.sin(Math.PI*t);
       state.sweep = .6*Math.sin(Math.PI*t);
     },ease.linear);
-    if (state.talk) await tween(250,t=>state.talk=1-t);
+    if (beforeLift) {
+      // マイクを下ろす動作も発表前の間に含める。
+      await tween(960,t=>{
+        if (audio) state.talk = 1-smoothGroove(t*960/250);
+        state.sweep = smoothGroove(t);
+      },ease.linear);
+    } else if (state.talk) await tween(250,t=>state.talk=1-t);
     if (audio && !beforeLift && !waitForReply && ms < minimumMs) bgmDuck(false);
     if (ms < minimumMs) await sleep(minimumMs-ms);
     if (waitForReply) {
@@ -533,11 +540,7 @@ async function openMiddleCup(rig,state,shot,audio) {
     },ease.linear)]);
     roll?.stop(.035);
     roll = null;
-    if (rig.lead) {
-      await callCupPosition(rig,state,await rig.lead,true);
-      state.sweep = 1;
-    }
-    await sleep(960);
+    await callCupPosition(rig,state,await rig.lead,true);
     await tween(230,t=>{
       state.lift = .48+.52*t;
       cup.position.set(0,.04+.32*t,-.19*t);
@@ -614,7 +617,7 @@ async function announceFinalCups(keys) {
     const call = rig.front ? prepareCupVoice("media/vault/voice/mc5.wav") : null;
     rig.him = rig.front && slots.find(o=>o.entry.key===FRONT_ROW.key)?.entry.s.gender==="boy"
       ? prepareCupVoice("media/vault/voice/mc7.wav") : null;
-    rig.lead = CUP_REVEAL_LINE ? prepareCupVoice(CUP_REVEAL_LINE) : call;
+    rig.lead = prepareCupVoice("media/mc/cup-reveal.wav");
     slots.forEach(e=>{ cover(e,0); e.card.visible = false; });
     await Promise.all([camGo(shot(.24,2.05),950),tween(850,t=>state.mix=t)]);
     await presentCupNames(rig,state);

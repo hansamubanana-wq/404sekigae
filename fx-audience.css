@@ -51,3 +51,9 @@
 .caption.cup-call,.caption.audience-answer {
   background:linear-gradient(90deg,transparent,#040818ee 25% 75%,transparent);
 }
+
+.caption.cup-reveal {
+  font-size:min(4.5vw,5.6vh);
+  letter-spacing:.02em;
+  bottom:2vh;
+}
